@@ -58,6 +58,29 @@ Expose TCP 80/443 for Caddy and UDP 17091 (or every configured `game.server_port
 
 The `growtopia/` folder is the individual asset/CDN cache used by GrowServer. The browser build's `ReGrowtopia-1.54.js` separately declares an Emscripten preload package named `ReGrowtopia-1.54.data` with a fixed expected size and package UUID. Serving the CDN folder does not automatically create that binary preload package. If the client still reports a failed game-data download, verify that the exact matching `.data` package exists beside the generated JS/WASM files, or rebuild the package and update the generated loader metadata together. Do not rename an arbitrary cache folder to `.data`.
 
+## 5. GrowServer cache vs Emscripten client package
+
+GrowServer's `growtopia/` cache is the source of truth for CDN assets. It is not the CreativePS cache, and its individual file sizes can differ from values embedded in a separately built client manifest. Do not copy CreativePS package offsets or rename a CreativePS `.data` file to make it look like a GrowServer package.
+
+The web client still needs one Emscripten preload file named `ReGrowtopia-1.54.data`. The builder now reads the client 1.54 file list, takes the matching files from the GrowServer cache, recalculates every manifest `start`/`end` offset, recomputes `remote_package_size` and the SHA-256 `package_uuid`, then writes the matching `.data` file. This keeps the client manifest and package aligned with the actual GrowServer assets.
+
+If the cache is in this repository's root `growtopia/` directory:
+
+```powershell
+node .\\scripts\\build-data.mjs --check-only
+node .\\scripts\\build-data.mjs
+```
+
+If you cloned `kangrebahancuy-cmyk/growserver-cache` next to this repository and want to use its `public/growtopia` directory:
+
+```powershell
+$env:GROWSERVER_ASSETS_DIR = (Resolve-Path "..\\growserver-cache\\public\\growtopia").Path
+node .\\scripts\\build-data.mjs --check-only
+node .\\scripts\\build-data.mjs
+```
+
+The build updates both `creativegrowtopia_web/ReGrowtopia-1.54.js` and `creativegrowtopia_web/ReGrowtopia-1.54.data`. Commit or deploy both together. If the cache changes later, rerun the builder; use `--force` to replace an existing `.data` file. The builder stops if any filename from the 1.54 client manifest is missing. It intentionally does not silently substitute unrelated files.
+
 ## 6. Start
 
 From `GrowServer/`:

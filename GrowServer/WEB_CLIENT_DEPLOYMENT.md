@@ -54,32 +54,37 @@ The CDN service now checks both `GrowServer/resources/cdn-static` and the monore
 
 Expose TCP 80/443 for Caddy and UDP 17091 (or every configured `game.server_ports` entry) for ENet. The HTTP reverse proxy does not carry ENet game traffic.
 
-## 5. Important distinction: CDN cache vs Emscripten preload package
+## 5. Build client data from the selected GrowServer cache version
 
-The `growtopia/` folder is the individual asset/CDN cache used by GrowServer. The browser build's `ReGrowtopia-1.54.js` separately declares an Emscripten preload package named `ReGrowtopia-1.54.data` with a fixed expected size and package UUID. Serving the CDN folder does not automatically create that binary preload package. If the client still reports a failed game-data download, verify that the exact matching `.data` package exists beside the generated JS/WASM files, or rebuild the package and update the generated loader metadata together. Do not rename an arbitrary cache folder to `.data`.
+The client version is no longer fixed to 1.54. The builder detects the version from the `RTLoader.js` inside the client folder selected by `GROWSERVER_CLIENT_DIR`. To use the client that belongs to the GrowServer cache repository, point it at that repository's `public/play` folder and point `GROWSERVER_ASSETS_DIR` at its matching `public/growtopia` folder.
 
-## 5. GrowServer cache vs Emscripten client package
+For the cache currently published in `kangrebahancuy-cmyk/growserver-cache`, the bundled client version is **1.53**. Use the matching client JS/loader and cache assets together; do not combine the 1.53 assets with the 1.54 client from this repository.
 
-GrowServer's `growtopia/` cache is the source of truth for CDN assets. It is not the CreativePS cache, and its individual file sizes can differ from values embedded in a separately built client manifest. Do not copy CreativePS package offsets or rename a CreativePS `.data` file to make it look like a GrowServer package.
+### Windows PowerShell
 
-The web client still needs one Emscripten preload file named `ReGrowtopia-1.54.data`. The builder now reads the client 1.54 file list, takes the matching files from the GrowServer cache, recalculates every manifest `start`/`end` offset, recomputes `remote_package_size` and the SHA-256 `package_uuid`, then writes the matching `.data` file. This keeps the client manifest and package aligned with the actual GrowServer assets.
-
-If the cache is in this repository's root `growtopia/` directory:
+First clone the cache repository next to this repository (only once):
 
 ```powershell
-node .\\scripts\\build-data.mjs --check-only
-node .\\scripts\\build-data.mjs
+cd "D:\program\Downloads\creativegrowtopia_web\New folder"
+git clone https://github.com/kangrebahancuy-cmyk/growserver-cache.git
 ```
 
-If you cloned `kangrebahancuy-cmyk/growserver-cache` next to this repository and want to use its `public/growtopia` directory:
+Then from the `p-1.54` folder:
 
 ```powershell
-$env:GROWSERVER_ASSETS_DIR = (Resolve-Path "..\\growserver-cache\\public\\growtopia").Path
-node .\\scripts\\build-data.mjs --check-only
-node .\\scripts\\build-data.mjs
+$cache = (Resolve-Path "..\growserver-cache").Path
+$env:GROWSERVER_CLIENT_DIR = Join-Path $cache "public\play"
+$env:GROWSERVER_ASSETS_DIR = Join-Path $cache "public\growtopia"
+
+node .\scripts\build-data.mjs --check-only
+node .\scripts\build-data.mjs
 ```
 
-The build updates both `creativegrowtopia_web/ReGrowtopia-1.54.js` and `creativegrowtopia_web/ReGrowtopia-1.54.data`. Commit or deploy both together. If the cache changes later, rerun the builder; use `--force` to replace an existing `.data` file. The builder stops if any filename from the 1.54 client manifest is missing. It intentionally does not silently substitute unrelated files.
+This builds the `.data` beside the selected cache client JS and updates that same JS manifest. For the 1.53 cache, the output is `growserver-cache/public/play/ReGrowtopia-1.53.data` and the matching `ReGrowtopia-1.53.js` manifest is synchronized. The builder recalculates file offsets, total package size, and SHA-256 UUID from the actual cache files; it stops if a manifest file is missing.
+
+If you want the cache's web client to be served by this project, copy the matching `public/play` client files (including `WebLoaderData`, `.js`, and `.wasm`) into the web-client directory configured for your hosting. Keep the JS, WASM, RTLoader, and DATA from the same version together. Do not copy only the `.data` file into the 1.54 client folder.
+
+To use a different cache/client snapshot later, point both environment variables at that snapshot's matching folders. No version number needs to be edited in the builder.
 
 ## 6. Start
 

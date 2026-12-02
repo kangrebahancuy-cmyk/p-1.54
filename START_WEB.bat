@@ -22,13 +22,14 @@ if errorlevel 1 (
 )
 
 echo [CHECK] Memeriksa DNS lokal...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$names=@('growtopia1.com','www.growtopia1.com','growtopia2.com','www.growtopia2.com','login.growserver.test','cdn.growserver.test'); $bad=@(); foreach($name in $names){ try { $ips=[System.Net.Dns]::GetHostAddresses($name) ^| ForEach-Object { $_.IPAddressToString }; if($ips -notcontains '127.0.0.1'){ $bad += ($name + ' -> ' + ($ips -join ',')) } } catch { $bad += ($name + ' -> TIDAK TERDETEKSI') } }; if($bad.Count){ $bad ^| ForEach-Object { Write-Host ('[ERROR] ' + $_) }; exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$names=@('growtopia1.com','www.growtopia1.com','growtopia2.com','www.growtopia2.com','login.growserver.test','cdn.growserver.test'); $bad=@(); foreach($name in $names){ try { $addresses=[System.Net.Dns]::GetHostAddresses($name); $found=$false; foreach($address in $addresses){ if($address.IPAddressToString -eq '127.0.0.1'){ $found=$true } }; if(-not $found){ $bad += ($name + ' -> ' + (($addresses | ForEach-Object { $_.IPAddressToString }) -join ',')) } } catch { $bad += ($name + ' -> TIDAK TERDETEKSI') } }; if($bad.Count -gt 0){ foreach($item in $bad){ Write-Host ('[ERROR] ' + $item) }; exit 1 } else { Write-Host '[OK] Semua domain mengarah ke 127.0.0.1' }"
 if errorlevel 1 (
   echo.
   echo [ERROR] DNS hosts belum diarahkan ke 127.0.0.1.
-  echo Edit C:\Windows\System32\drivers\etc\hosts sebagai Administrator
-  echo lalu tambahkan:
+  echo Pastikan file hosts berisi teks biasa, tanpa tanda kurung atau URL:
   echo 127.0.0.1 growtopia1.com www.growtopia1.com growtopia2.com www.growtopia2.com login.growserver.test cdn.growserver.test
+  echo.
+  echo Lokasi: C:\Windows\System32\drivers\etc\hosts
   pause
   exit /b 1
 )

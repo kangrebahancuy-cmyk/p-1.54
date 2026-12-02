@@ -1,6 +1,6 @@
 # Local development: run from the GrowServer directory.
-# Caddy uses its local CA; trust Caddy's root certificate in the browser once.
-https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com {
+# All game, login, and CDN hostnames resolve to this local Caddy instance.
+https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test {
     tls internal
     encode zstd gzip
 
@@ -10,10 +10,13 @@ https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://g
         X-Content-Type-Options "nosniff"
     }
 
+    # The game client requests this endpoint to discover the active GrowServer.
+    # Never serve growtopia/server_data.php from the static asset directory.
     handle /growtopia/server_data.php {
         reverse_proxy 127.0.0.1:17900
     }
 
+    # GrowID login/register and webview endpoints.
     handle /player/* {
         reverse_proxy 127.0.0.1:17901
     }
@@ -27,10 +30,12 @@ https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://g
         reverse_proxy 127.0.0.1:17901
     }
 
+    # Cached Growtopia assets from ../growtopia plus CDN fallback.
     handle /growtopia/* {
         reverse_proxy 127.0.0.1:17902
     }
 
+    # Static browser client.
     handle {
         root * ../creativegrowtopia_web
         try_files {path} /index.html

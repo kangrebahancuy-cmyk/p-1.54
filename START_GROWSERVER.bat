@@ -38,9 +38,23 @@ if not exist "configs\server.toml" (
   )
 )
 
+rem Always refresh the generated local Caddyfile from the repository template.
+rem ensureCaddyfile() otherwise keeps using an older configs\caddy\Caddyfile.dev.
+if not exist "configs\caddy" mkdir "configs\caddy"
+if exist "configs\caddy\Caddyfile.dev" (
+  copy /Y "configs\caddy\Caddyfile.dev" "configs\caddy\Caddyfile.dev.backup" >nul
+)
+copy /Y "src\resources\caddy\Caddyfile.dev" "configs\caddy\Caddyfile.dev" >nul
+if errorlevel 1 (
+  echo [ERROR] Gagal memperbarui configs\caddy\Caddyfile.dev.
+  pause
+  exit /b 1
+)
+
 echo.
 echo [INFO] Starting GrowServer with local Caddy HTTPS...
-echo [INFO] Setelah siap, buka https://localhost/
+echo [INFO] Client URL: https://growtopia1.com/
+echo [INFO] Jalankan START_WEB.bat di jendela lain setelah server siap.
 echo [INFO] Tekan Ctrl+C pada jendela ini untuk menghentikan server.
 echo.
 bun run start:local

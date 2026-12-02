@@ -207,11 +207,19 @@ function launchGame()
 	if (GameStartup.Started)
 		return;
 
+	if (!window.isSecureContext) {
+		showLoader();
+		var insecureLoader = document.getElementById('loader');
+		insecureLoader.querySelector('.spinner').style.display = 'none';
+		insecureLoader.querySelector('.loadingtext').textContent = 'GrowServer Web Client requires HTTPS, or http://localhost during local development. Open this page through the GrowServer Caddy web host.';
+		return;
+	}
+
 	if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
 		showLoader();
 		var loader = document.getElementById('loader');
 		loader.querySelector('.spinner').style.display = 'none';
-		loader.querySelector('.loadingtext').textContent = 'This build needs HTTPS (or localhost) and the server headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp.';
+		loader.querySelector('.loadingtext').textContent = 'GrowServer web hosting is missing the required response headers: Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp. Configure these headers in Caddy; this cannot be fixed by JavaScript alone.';
 		return;
 	}
 

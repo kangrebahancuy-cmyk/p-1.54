@@ -18,8 +18,29 @@ For local testing, use `127.0.0.1` for server host and switch IP, and `localhost
 
 The embedded production Caddyfile serves the browser client, proxies server discovery/login/CDN routes, and adds:
 
+If you already ran setup before pulling these changes, an older generated file may exist at `configs/caddy/Caddyfile` and take precedence over the embedded template. Refresh it from the updated template before starting Caddy:
+
 - `Cross-Origin-Opener-Policy: same-origin`
 - `Cross-Origin-Embedder-Policy: require-corp`
+
+Linux/macOS:
+
+```bash
+mkdir -p configs/caddy
+cp src/resources/caddy/Caddyfile configs/caddy/Caddyfile
+PUBLIC_DOMAIN=play.example.com caddy run --config configs/caddy/Caddyfile
+```
+
+Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force configs/caddy | Out-Null
+Copy-Item src/resources/caddy/Caddyfile configs/caddy/Caddyfile -Force
+$env:PUBLIC_DOMAIN = "play.example.com"
+caddy run --config configs/caddy/Caddyfile
+```
+
+Replace `play.example.com` with your actual DNS hostname.
 
 Set `PUBLIC_DOMAIN` to the DNS hostname pointing to the VPS before starting Caddy. Caddy must be able to bind TCP 80 and 443 and obtain a valid certificate. For local testing, use `bun run start:local` and trust Caddy's local root CA in the browser.
 

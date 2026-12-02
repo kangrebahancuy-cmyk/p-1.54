@@ -8,7 +8,7 @@
  *   node scripts/build-data.mjs --check-only
  *   node scripts/build-data.mjs --force
  *
- * Set GROWSERVER_ASSETS_DIR when the cache is outside this repository.
+ * Set GROWSERVER_CLIENT_DIR to the cache public/play folder to use its client version.\n * Set GROWSERVER_ASSETS_DIR to the matching cache public/growtopia folder.
  */
 import { createHash } from "node:crypto";
 import {
@@ -20,7 +20,7 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CLIENT_DIR = join(ROOT, "creativegrowtopia_web");
+const CLIENT_DIR = resolve(process.env.GROWSERVER_CLIENT_DIR || join(ROOT, "creativegrowtopia_web"));
 const ASSETS_DIR = resolve(process.env.GROWSERVER_ASSETS_DIR || join(ROOT, "growtopia"));
 const CLIENT_NAME = "ReGrowtopia";
 
@@ -92,6 +92,7 @@ async function main() {
   if (!Array.isArray(files) || files.length === 0) throw new Error("Manifest tidak memiliki daftar file.");
 
   console.log("Client: " + version);
+  console.log("Folder client: " + CLIENT_DIR);
   console.log("Sumber aset GrowServer: " + ASSETS_DIR);
   console.log("Manifest awal: " + files.length + " file");
 
@@ -178,7 +179,7 @@ async function main() {
   console.log("File: " + rebasedFiles.length);
   console.log("Ukuran: " + written.toLocaleString() + " byte");
   console.log("SHA-256 / package_uuid: " + sha256);
-  console.log("VERIFIKASI: manifest dan .data sekarang memakai ukuran/offset dari cache GrowServer.");
+  console.log("VERIFIKASI: manifest dan .data sekarang memakai client " + version + " serta aset dari cache yang dipilih.");
 }
 
 main().catch((error) => {

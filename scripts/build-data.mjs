@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLIENT_DIR = join(ROOT, "creativegrowtopia_web");
-const ASSETS_DIR = join(ROOT, "growtopia");
+const ASSETS_DIR = resolve(process.env.GROWSERVER_ASSETS_DIR || join(ROOT, "growtopia"));
 const CLIENT_NAME = "ReGrowtopia";
 
 function detectVersion(source) {

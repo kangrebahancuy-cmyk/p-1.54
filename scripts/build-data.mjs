@@ -138,7 +138,7 @@ async function main() {
   try {
     for (let i = 0; i < rebasedFiles.length; i++) {
       const entry = rebasedFiles[i];
-      const relative = String(entry.filename).replace(/^\\//, "");
+      const relative = String(entry.filename).replace(/^\//, "");
       for await (const chunk of createReadStream(join(ASSETS_DIR, relative))) {
         hash.update(chunk);
         await writeChunk(output, chunk);

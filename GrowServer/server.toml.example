@@ -1,0 +1,24 @@
+# Copy this file to configs/server.toml and replace the example values.
+# For local development use host = "127.0.0.1", login_domain = "localhost",
+# switch_sub_server_ip = "127.0.0.1", and both CDN domains = "localhost".
+
+[server]
+# Public IP/domain that browsers will connect to over ENet (UDP).
+# Do NOT use 0.0.0.0 here; that is a bind address, not a client destination.
+host = "YOUR_PUBLIC_IP_OR_DOMAIN"
+
+# Hostname returned as loginurl by /growtopia/server_data.php.
+# With the single-domain Caddy setup, use the same public domain.
+login_domain = "YOUR_PUBLIC_DOMAIN"
+
+[game]
+# Open these ports for UDP traffic in your VPS/cloud firewall.
+server_ports = [17091]
+
+# Public IP/domain used when GrowServer redirects a player to another game server.
+switch_sub_server_ip = "YOUR_PUBLIC_IP_OR_DOMAIN"
+
+# CDN hostnames. The Caddy setup serves /growtopia/* on PUBLIC_DOMAIN.
+default_cdn_server = "YOUR_PUBLIC_DOMAIN"
+cdn_server = "YOUR_PUBLIC_DOMAIN"
+cdn_server_path = "growtopia/"

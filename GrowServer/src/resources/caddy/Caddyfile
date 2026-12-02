@@ -1,77 +1,46 @@
-# HTTP configuration - proxies to the main app
-# http://:80 {
-#     reverse_proxy localhost:3000 {
-#         header_up Upgrade {http.request.header.Upgrade}
-#         header_up Connection {http.request.header.Connection}
-#         header_up Host {http.request.host}
-#     }
-# }
+# GrowServer + Growtopia Web Client (production)
+# Start Caddy from the GrowServer directory.
+# Set PUBLIC_DOMAIN to the DNS name pointing to this machine.
+# Caddy automatically obtains and renews a trusted HTTPS certificate.
 
-# HTTPS for localhost and the Growtopia logon hosts (the client alternates between growtopia1.com and growtopia2.com)
-https://localhost:443, https://growtopia1.com:443, https://www.growtopia1.com:443, https://growtopia2.com:443, https://www.growtopia2.com:443 {
-    log {
-        output stdout
-        format console
+{$PUBLIC_DOMAIN:localhost} {
+    encode zstd gzip
+
+    # Required by the WebAssembly build (SharedArrayBuffer / shared memory).
+    header {
+        Cross-Origin-Opener-Policy "same-origin"
+        Cross-Origin-Embedder-Policy "require-corp"
+        X-Content-Type-Options "nosniff"
     }
 
-    # Deprecated v5.59+, we'll use internal TLS instead
-    # tls .cache/tls/cert.pem .cache/tls/key.pem
-
-  	tls internal
-
+    # Growtopia client discovery endpoint (server address + ENet port).
     handle /growtopia/server_data.php {
-        reverse_proxy localhost:17900 {
-            header_up Upgrade {http.request.header.Upgrade}
-            header_up Connection {http.request.header.Connection}
-            header_up Host {http.request.host}
-        }
+        reverse_proxy 127.0.0.1:17900
     }
 
+    # GrowID login/register and webview endpoints.
+    handle /player/* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /login* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /register* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /dashboard* {
+        reverse_proxy 127.0.0.1:17901
+    }
+
+    # Cached Growtopia assets from ../growtopia (plus GrowServer CDN fallback).
+    handle /growtopia/* {
+        reverse_proxy 127.0.0.1:17902
+    }
+
+    # Static browser client.
     handle {
-        respond 404
+        root * ../creativegrowtopia_web
+        try_files {path} /index.html
+        file_server
     }
-}
-
-# Domain-specific configuration for login.growserver.test using automatic local HTTPS
-# Change this if you own a specific domain
-login.growserver.test {
-    log {
-        output stdout
-        format console
-    }
-
-    # Please comment this if you using actual domain
-    tls internal
-
-    reverse_proxy localhost:17901 {
-        header_up Upgrade {http.request.header.Upgrade}
-        header_up Connection {http.request.header.Connection}
-        header_up Host {http.request.host}
-    }
-}
-
-# HTTP to HTTPS redirect for login.growserver.test
-http://login.growserver.test {
-    redir https://login.growserver.test{uri} permanent
-}
-
-cdn.growserver.test {
-  log {
-      output stdout
-      format console
-  }
-
-  # Please comment this if you using actual domain
-  tls internal
-
-    reverse_proxy localhost:17902 {
-        header_up Upgrade {http.request.header.Upgrade}
-        header_up Connection {http.request.header.Connection}
-        header_up Host {http.request.host}
-    }
-}
-
-# HTTP to HTTPS redirect for cdn.growserver.test
-http://cdn.growserver.test {
-	redir https://cdn.growserver.test{uri} permanent
 }

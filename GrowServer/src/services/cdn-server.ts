@@ -75,8 +75,13 @@ export async function createCdnServer(): Promise<void> {
     ];
 
     const possibleBaseDirs = [
+      // GrowServer's optional custom-item cache.
       join(process.cwd(), "resources", "cdn-static"),
       join(dirname(process.execPath), "resources", "cdn-static"),
+      // Monorepo cache imported from StileDevs/growserver-cache/public/growtopia.
+      // When GrowServer runs from ./GrowServer, this resolves to ../growtopia.
+      join(process.cwd(), "..", "growtopia"),
+      join(dirname(process.execPath), "..", "growtopia"),
     ];
 
     for (const baseDir of possibleBaseDirs) {
@@ -96,6 +101,7 @@ export async function createCdnServer(): Promise<void> {
               "Content-Type": mimeType,
               "Cache-Control": "public, max-age=86400",
               "Access-Control-Allow-Origin": "*",
+              "Cross-Origin-Resource-Policy": "cross-origin",
             });
           } catch (err) {
             logger.error({ err, filePath }, "failed to read static cdn asset");

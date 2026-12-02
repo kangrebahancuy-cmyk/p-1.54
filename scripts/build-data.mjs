@@ -182,6 +182,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error("\\nGAGAL:", error.message);
+  console.error("\nGAGAL:", error.message);
   process.exitCode = 1;
 });

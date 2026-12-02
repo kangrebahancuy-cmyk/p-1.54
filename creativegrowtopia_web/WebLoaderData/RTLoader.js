@@ -1,6 +1,8 @@
-//Every Proton .html file includes this file, it handles things like uploading and download, easier than changing all the 
-//html files each time I want to make a change
-var gameVersion = "1.54"; // UPDATE this in CMakeLists.txt too!
+// Version-neutral loader: the selected engine build is always client.js.
+// Its matching WebAssembly and preload package are client.wasm and assets.data.
+var CLIENT_SCRIPT = "client.js";
+var DATA_PACKAGE = "assets.data";
+
 
 
 // This script is inserted after page load. document.write can replace the page here.
@@ -429,7 +431,7 @@ var LegacyDataCache = {
 
 	async Identity(packageName, packageSize)
 	{
-		var script = await fetch(appName + '-' + gameVersion + '.js');
+		var script = await fetch(CLIENT_SCRIPT);
 		if (!script.ok)
 			return null;
 		var match = (await script.text()).match(/package_uuid:"(sha256-[0-9a-f]+)"/);
@@ -555,7 +557,7 @@ async function DownloadGameData(packageName, packageSize)
 				if (await LegacyDataCache.Load(cache, identity, data)) {
 					cache.close();
 					Module['dataCacheState'] = 'hit';
-					Module.preloadResults['ReGrowtopia-' + gameVersion + '.data'].fromCache = true;
+					Module.preloadResults[DATA_PACKAGE].fromCache = true;
 					return data.buffer;
 				}
 			}
@@ -678,7 +680,7 @@ function ConfigureGameMemory()
 if (ConfigureGameMemory()) {
 	GameStartup.SetStage('Preparing WebAssembly and checking cached game data...');
 	var script = document.createElement('script');
-	script.src = appName + "-" + gameVersion + ".js";
+	script.src = CLIENT_SCRIPT;
 	script.onerror = function() {
 		GameStartup.Fail('Could not download ' + script.src);
 	};

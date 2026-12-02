@@ -142,9 +142,12 @@ async function main() {
     metadata.package_uuid = "sha256-" + digest;
     nextSource = normalizeNames(source.slice(0, extracted.start) + JSON.stringify(metadata) + source.slice(extracted.end));
 
-    copyFileSync(inputWasm, wasmPath);
+    if (resolve(inputWasm) !== resolve(wasmPath)) copyFileSync(inputWasm, wasmPath);
     writeFileSync(jsPath, nextSource, "utf8");
     renameSync(tempData, dataPath);
+    // Once the neutral outputs are complete, remove legacy versioned input names.
+    if (resolve(inputJs) !== resolve(jsPath)) unlinkSync(inputJs);
+    if (resolve(inputWasm) !== resolve(wasmPath)) unlinkSync(inputWasm);
 
     console.log("BUILD OK");
     console.log("Engine: " + jsPath);

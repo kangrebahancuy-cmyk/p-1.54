@@ -63,10 +63,24 @@ var GameStartup = {
 			return;
 
 		this.Failed = true;
-		var message = error && error.message ? error.message : String(error);
+		var details = error;
+		if (details && typeof details === "object" && details.reason)
+			details = details.reason;
+		var message;
+		if (details instanceof Error) {
+			message = (details.name ? details.name + ": " : "") + details.message;
+		} else if (details && typeof details === "object") {
+			var fields = [];
+			["name", "message", "code", "errno", "syscall", "path"].forEach(function(key) {
+				if (details[key] !== undefined && details[key] !== null && details[key] !== "") fields.push(key + "=" + String(details[key]));
+			});
+			try { message = fields.length ? fields.join(", ") : JSON.stringify(details); }
+			catch (formatError) { message = Object.prototype.toString.call(details); }
+		} else { message = String(details); }
 		if (RuntimeDiagnosticEnabled) {
-			var stack = error && error.stack ? String(error.stack).split('\n').slice(0, 16).join('\n') : '(unavailable)';
-			message += '\nRuntime diagnostic: ready=' + this.Ready + ', standalone=' + !!navigator.standalone + ', visibility=' + document.visibilityState;
+			var stackSource = details && details.stack ? details.stack : (error && error.stack ? error.stack : null);
+			var stack = stackSource ? String(stackSource).split('\n').slice(0, 24).join('\n') : '(unavailable)';
+			message += '\nRuntime diagnostic: ready=' + this.Ready + ', standalone=' + !!navigator.standalone + ', visibility=' + document.visibilityState + ', url=' + location.href;
 			var memory = typeof Module !== 'undefined' && Module.wasmMemory;
 			if (memory && memory.buffer)
 				message += ', wasm memory=' + Math.round(memory.buffer.byteLength / 1048576) + ' MiB, shared=' + (typeof SharedArrayBuffer !== 'undefined' && memory.buffer instanceof SharedArrayBuffer);

@@ -11,6 +11,46 @@ import {
   readFileSync, statSync, writeFileSync, copyFileSync, unlinkSync, renameSync,
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+function collectAssetDirectories(assets) {
+  const directories = new Set();
+  for (const asset of assets) {
+    let directory = dirname(asset.filename);
+    while (directory && directory !== "/" && directory !== ".") {
+      directories.add(directory.startsWith("/") ? directory : "/" + directory);
+      directory = dirname(directory);
+    }
+  }
+  return [...directories].sort((a, b) => {
+    const depthA = a.split("/").filter(Boolean).length;
+    const depthB = b.split("/").filter(Boolean).length;
+    return depthA - depthB || a.localeCompare(b);
+  });
+}
+function addMissingFilesystemDirectories(source, assets) {
+  const functionStart = source.indexOf("async function runWithFS(Module){");
+  if (functionStart < 0) throw new Error("Fungsi runWithFS(Module) tidak ditemukan pada client engine.");
+  const packageMarker = source.indexOf("var PACKAGE_UUID=", functionStart);
+  if (packageMarker < 0) throw new Error("Bagian metadata package pada client engine tidak ditemukan.");
+  const fsSection = source.slice(functionStart, packageMarker);
+  const existing = new Set();
+  const pathPattern = /Module\["FS_createPath"\]\("([^"]*)","([^"]+)",true,true\);/g;
+  let match;
+  while ((match = pathPattern.exec(fsSection)) !== null) {
+    const parent = match[1] || "/";
+    existing.add((parent === "/" ? "" : parent) + "/" + match[2]);
+  }
+  const missing = collectAssetDirectories(assets).filter((directory) => !existing.has(directory));
+  if (!missing.length) return { source, missing: [] };
+  const marker = 'async function runWithFS(Module){function assert(check,msg){if(!check)throw new Error(msg)}';
+  if (!source.includes(marker)) throw new Error("Titik injeksi direktori filesystem tidak ditemukan pada client engine.");
+  const statements = missing.map((directory) => {
+    const parent = dirname(directory);
+    const child = directory.slice(parent === "/" ? 1 : parent.length + 1);
+    return 'Module["FS_createPath"]("' + parent + '","' + child + '",true,true);';
+  }).join("");
+  return { source: source.replace(marker, marker + statements), missing };
+}
+
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
@@ -104,8 +144,11 @@ async function main() {
   console.log("Jumlah aset (server_data.php dikecualikan): " + assets.length);
   console.log("Ukuran paket: " + offset.toLocaleString() + " byte");
   console.log("Nama output: client.js, client.wasm, assets.data");
+  const directoryCheck = addMissingFilesystemDirectories(source, assets);
+  console.log("Direktori filesystem tambahan yang akan dibuat: " + directoryCheck.missing.length);
+  if (directoryCheck.missing.length) console.log(directoryCheck.missing.join("\n"));
   if (checkOnly) {
-    console.log("CHECK OK: seluruh aset akan dikemas; daftar file lama dari manifest tidak digunakan.");
+    console.log("CHECK OK: seluruh aset dan direktori filesystem telah diperiksa; daftar file lama dari manifest tidak digunakan.");
     return;
   }
 
@@ -141,6 +184,9 @@ async function main() {
     const digest = hash.digest("hex");
     metadata.package_uuid = "sha256-" + digest;
     nextSource = normalizeNames(source.slice(0, extracted.start) + JSON.stringify(metadata) + source.slice(extracted.end));
+    const filesystemPatch = addMissingFilesystemDirectories(nextSource, assets);
+    nextSource = filesystemPatch.source;
+    console.log("Direktori filesystem tambahan dibuat: " + filesystemPatch.missing.length);
 
     if (resolve(inputWasm) !== resolve(wasmPath)) copyFileSync(inputWasm, wasmPath);
     writeFileSync(jsPath, nextSource, "utf8");

@@ -31,28 +31,36 @@ function addMissingFilesystemDirectories(source, assets) {
   if (functionStart < 0) throw new Error("Fungsi runWithFS(Module) tidak ditemukan pada client engine.");
   const packageMarker = source.indexOf("var PACKAGE_UUID=", functionStart);
   if (packageMarker < 0) throw new Error("Bagian metadata package pada client engine tidak ditemukan.");
+
   const fsSection = source.slice(functionStart, packageMarker);
-  const existing = new Set();
   const pathPattern = /Module\["FS_createPath"\]\("([^"]*)","([^"]+)",true,true\);/g;
+  const existing = new Set();
   let match;
   while ((match = pathPattern.exec(fsSection)) !== null) {
     const parent = match[1] || "/";
     existing.add((parent === "/" ? "" : parent) + "/" + match[2]);
   }
+
+  const required = new Set([...existing, ...collectAssetDirectories(assets)]);
+  const ordered = [...required].sort((a, b) => {
+    const depthA = a.split("/").filter(Boolean).length;
+    const depthB = b.split("/").filter(Boolean).length;
+    return depthA - depthB || a.localeCompare(b);
+  });
   const missing = collectAssetDirectories(assets).filter((directory) => !existing.has(directory));
-  if (!missing.length) return { source, missing: [] };
-  // Existing engine directories must be created first. Insert the additional
-  // directories immediately before PACKAGE_UUID, after all original FS_createPath
-  // calls, otherwise nested paths can fail with Emscripten errno=44 (ENOENT).
-  const insertionPoint = source.indexOf("var PACKAGE_UUID=", functionStart);
-  if (insertionPoint < 0) throw new Error("Titik injeksi direktori filesystem tidak ditemukan pada client engine.");
-  const statements = missing.map((directory) => {
+
+  // Normalize ALL directory-creation calls, not only newly discovered ones.
+  // This also repairs client.js files produced by the previous buggy builder,
+  // where newly inserted child directories appeared before their parents.
+  const cleanSection = fsSection.replace(pathPattern, "");
+  const statements = ordered.map((directory) => {
     const parent = dirname(directory);
     const child = directory.slice(parent === "/" ? 1 : parent.length + 1);
     return 'Module["FS_createPath"]("' + parent + '","' + child + '",true,true);';
   }).join("");
+  const normalizedSection = cleanSection + statements;
   return {
-    source: source.slice(0, insertionPoint) + statements + source.slice(insertionPoint),
+    source: source.slice(0, functionStart) + normalizedSection + source.slice(packageMarker),
     missing
   };
 }

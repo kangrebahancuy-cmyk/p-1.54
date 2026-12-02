@@ -41,14 +41,20 @@ function addMissingFilesystemDirectories(source, assets) {
   }
   const missing = collectAssetDirectories(assets).filter((directory) => !existing.has(directory));
   if (!missing.length) return { source, missing: [] };
-  const marker = 'async function runWithFS(Module){function assert(check,msg){if(!check)throw new Error(msg)}';
-  if (!source.includes(marker)) throw new Error("Titik injeksi direktori filesystem tidak ditemukan pada client engine.");
+  // Existing engine directories must be created first. Insert the additional
+  // directories immediately before PACKAGE_UUID, after all original FS_createPath
+  // calls, otherwise nested paths can fail with Emscripten errno=44 (ENOENT).
+  const insertionPoint = source.indexOf("var PACKAGE_UUID=", functionStart);
+  if (insertionPoint < 0) throw new Error("Titik injeksi direktori filesystem tidak ditemukan pada client engine.");
   const statements = missing.map((directory) => {
     const parent = dirname(directory);
     const child = directory.slice(parent === "/" ? 1 : parent.length + 1);
     return 'Module["FS_createPath"]("' + parent + '","' + child + '",true,true);';
   }).join("");
-  return { source: source.replace(marker, marker + statements), missing };
+  return {
+    source: source.slice(0, insertionPoint) + statements + source.slice(insertionPoint),
+    missing
+  };
 }
 
 import { once } from "node:events";

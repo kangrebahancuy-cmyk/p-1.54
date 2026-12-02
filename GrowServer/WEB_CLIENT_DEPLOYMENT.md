@@ -1,0 +1,50 @@
+# GrowServer + Growtopia Web Client deployment
+
+This repository is a monorepo. Run GrowServer with the working directory set to `GrowServer/`; the web client is served from the sibling `creativegrowtopia_web/` directory and the public CDN cache is served from the sibling `growtopia/` directory.
+
+## 1. Configure the game server
+
+Copy `server.toml.example` to `configs/server.toml` and replace the example values:
+
+- `server.host`: public IP or DNS name reachable by web clients. Never set this to `0.0.0.0`.
+- `server.login_domain`: the HTTPS hostname used for GrowID login endpoints.
+- `game.server_ports`: ENet game ports; default is UDP 17091.
+- `game.switch_sub_server_ip`: public IP/DNS used for server transfers.
+- CDN host fields: use the hostname that serves `/growtopia/*`.
+
+For local testing, use `127.0.0.1` for server host and switch IP, and `localhost` for login/CDN hostnames.
+
+## 2. Configure Caddy
+
+The embedded production Caddyfile serves the browser client, proxies server discovery/login/CDN routes, and adds:
+
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
+
+Set `PUBLIC_DOMAIN` to the DNS hostname pointing to the VPS before starting Caddy. Caddy must be able to bind TCP 80 and 443 and obtain a valid certificate. For local testing, use `bun run start:local` and trust Caddy's local root CA in the browser.
+
+The web client is available at `https://PUBLIC_DOMAIN/`. GrowServer's dynamic discovery endpoint is `https://PUBLIC_DOMAIN/growtopia/server_data.php`.
+
+## 3. Cache/CDN assets
+
+The CDN service now checks both `GrowServer/resources/cdn-static` and the monorepo `../growtopia` folder. Requests under `/growtopia/` are mapped against that cache folder. Keep the cache's directory structure intact.
+
+## 4. Network ports
+
+Expose TCP 80/443 for Caddy and UDP 17091 (or every configured `game.server_ports` entry) for ENet. The HTTP reverse proxy does not carry ENet game traffic.
+
+## 5. Important distinction: CDN cache vs Emscripten preload package
+
+The `growtopia/` folder is the individual asset/CDN cache used by GrowServer. The browser build's `ReGrowtopia-1.54.js` separately declares an Emscripten preload package named `ReGrowtopia-1.54.data` with a fixed expected size and package UUID. Serving the CDN folder does not automatically create that binary preload package. If the client still reports a failed game-data download, verify that the exact matching `.data` package exists beside the generated JS/WASM files, or rebuild the package and update the generated loader metadata together. Do not rename an arbitrary cache folder to `.data`.
+
+## 6. Start
+
+From `GrowServer/`:
+
+```bash
+bun install
+bun run setup
+bun run start
+```
+
+Run Caddy using the configured production Caddyfile (or use `bun run start:local` for local development). Ensure the DNS name in `PUBLIC_DOMAIN` matches the hostname configured in `server.toml`.

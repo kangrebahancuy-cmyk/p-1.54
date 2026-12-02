@@ -54,37 +54,40 @@ The CDN service now checks both `GrowServer/resources/cdn-static` and the monore
 
 Expose TCP 80/443 for Caddy and UDP 17091 (or every configured `game.server_ports` entry) for ENet. The HTTP reverse proxy does not carry ENet game traffic.
 
-## 5. Build client data from the selected GrowServer cache version
+## 5. Version-neutral client and asset package
 
-The client version is no longer fixed to 1.54. The builder detects the version from the `RTLoader.js` inside the client folder selected by `GROWSERVER_CLIENT_DIR`. To use the client that belongs to the GrowServer cache repository, point it at that repository's `public/play` folder and point `GROWSERVER_ASSETS_DIR` at its matching `public/growtopia` folder.
+The web client uses stable filenames and the loader no longer reads a game version string:
 
-For the cache currently published in `kangrebahancuy-cmyk/growserver-cache`, the bundled client version is **1.53**. Use the matching client JS/loader and cache assets together; do not combine the 1.53 assets with the 1.54 client from this repository.
+- client.js — Emscripten engine loader
+- client.wasm — matching WebAssembly engine
+- assets.data — package containing every file under the local growtopia/ asset directory, recursively, except server_data.php
+
+The first build migrates the existing ReGrowtopia-*.js and its paired WASM into those stable names. After a successful build, the old versioned input filenames are removed. Future builds use client.js and client.wasm directly. The build does not use an old manifest file list: it generates a fresh manifest from the actual files present in growtopia/, recalculates offsets, total package size, and SHA-256 package UUID.
 
 ### Windows PowerShell
 
-First clone the cache repository next to this repository (only once):
+Run from the repository root (the folder containing scripts, creativegrowtopia_web, and growtopia):
 
 ```powershell
-cd "D:\program\Downloads\creativegrowtopia_web\New folder"
-git clone https://github.com/kangrebahancuy-cmyk/growserver-cache.git
-```
-
-Then from the `p-1.54` folder:
-
-```powershell
-$cache = (Resolve-Path "..\growserver-cache").Path
-$env:GROWSERVER_CLIENT_DIR = Join-Path $cache "public\play"
-$env:GROWSERVER_ASSETS_DIR = Join-Path $cache "public\growtopia"
-
 node .\scripts\build-data.mjs --check-only
-node .\scripts\build-data.mjs
+node .\scripts\build-data.mjs --force
 ```
 
-This builds the `.data` beside the selected cache client JS and updates that same JS manifest. For the 1.53 cache, the output is `growserver-cache/public/play/ReGrowtopia-1.53.data` and the matching `ReGrowtopia-1.53.js` manifest is synchronized. The builder recalculates file offsets, total package size, and SHA-256 UUID from the actual cache files; it stops if a manifest file is missing.
+No separate growserver-cache clone or environment variables are required when using the growtopia/ directory already in this repository.
 
-If you want the cache's web client to be served by this project, copy the matching `public/play` client files (including `WebLoaderData`, `.js`, and `.wasm`) into the web-client directory configured for your hosting. Keep the JS, WASM, RTLoader, and DATA from the same version together. Do not copy only the `.data` file into the 1.54 client folder.
+Expected output:
 
-To use a different cache/client snapshot later, point both environment variables at that snapshot's matching folders. No version number needs to be edited in the builder.
+```text
+creativegrowtopia_web/
+  client.js
+  client.wasm
+  assets.data
+  WebLoaderData/
+    RTLoader.js
+    GameInterstitial.js
+```
+
+The loader requests these stable names, so deploy the three files together. Do not rename only the DATA file or mix a WASM from one engine build with a JS from another. The package can contain a different number of assets than an older build; its manifest is generated from the actual folder on every build. This makes asset packaging independent of an old version's manifest, but it does not make different native WASM engines mutually interchangeable.
 
 ## 6. Start
 

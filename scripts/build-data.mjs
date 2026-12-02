@@ -1,188 +1,165 @@
 #!/usr/bin/env node
 /**
- * Build the Emscripten .data package from the GrowServer cache and synchronize
- * the embedded client manifest (offsets, package size, and SHA-256 UUID).
- *
- * Usage:
- *   node scripts/build-data.mjs
- *   node scripts/build-data.mjs --check-only
- *   node scripts/build-data.mjs --force
- *
- * Set GROWSERVER_CLIENT_DIR to the cache public/play folder to use its client version.\n * Set GROWSERVER_ASSETS_DIR to the matching cache public/growtopia folder.
+ * Build a version-neutral Emscripten asset package.
+ * Inputs: one ReGrowtopia-*.js and its paired WASM (first migration), or client.js/client.wasm.
+ * Packages every file under growtopia/, except server_data.php.
+ * Outputs: client.js, client.wasm, assets.data.
  */
 import { createHash } from "node:crypto";
 import {
-  createReadStream, createWriteStream, existsSync, mkdirSync,
-  readFileSync, statSync, writeFileSync, unlinkSync,
+  createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync,
+  readFileSync, statSync, writeFileSync, copyFileSync, unlinkSync, renameSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLIENT_DIR = resolve(process.env.GROWSERVER_CLIENT_DIR || join(ROOT, "creativegrowtopia_web"));
 const ASSETS_DIR = resolve(process.env.GROWSERVER_ASSETS_DIR || join(ROOT, "growtopia"));
-const CLIENT_NAME = "ReGrowtopia";
+const ENGINE_JS = "client.js";
+const ENGINE_WASM = "client.wasm";
+const DATA_FILE = "assets.data";
 
-function detectVersion(source) {
-  return source.match(/var gameVersion = "([^"]+)"/)?.[1] || "";
+function findInputJs() {
+  const universal = join(CLIENT_DIR, ENGINE_JS);
+  if (existsSync(universal)) return universal;
+  const candidates = readdirSync(CLIENT_DIR).filter((name) => /^ReGrowtopia(?:-[^.]+)?\.js$/i.test(name)).sort();
+  if (candidates.length !== 1) {
+    throw new Error("Butuh client.js atau tepat satu ReGrowtopia-*.js sebagai sumber migrasi. Ditemukan: " + candidates.join(", "));
+  }
+  return join(CLIENT_DIR, candidates[0]);
 }
 
-function extractPackageMetadata(source) {
+function extractMetadata(source) {
   const marker = "})({files:";
   const markerIndex = source.indexOf(marker);
-  if (markerIndex < 0) throw new Error('Manifest paket tidak ditemukan (marker "})({files:" tidak ada).');
-
+  if (markerIndex < 0) throw new Error('Manifest Emscripten tidak ditemukan (marker "})({files:" tidak ada).');
   const start = markerIndex + 3;
-  let depth = 0;
-  let end = -1;
-  let inString = false;
-  let quote = "";
-
+  let depth = 0, end = -1, inString = false, quote = "";
   for (let i = start; i < source.length; i++) {
-    const char = source[i];
+    const ch = source[i];
     if (inString) {
-      if (char === "\\") { i++; continue; }
-      if (char === quote) inString = false;
+      if (ch === "\\") { i++; continue; }
+      if (ch === quote) inString = false;
       continue;
     }
-    if (char === '"' || char === "'") {
-      inString = true;
-      quote = char;
-    } else if (char === "{") {
-      depth++;
-    } else if (char === "}") {
-      depth--;
-      if (depth === 0) { end = i + 1; break; }
-    }
+    if (ch === '"' || ch === "'") { inString = true; quote = ch; }
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) { end = i + 1; break; }
   }
-
-  if (end < 0) throw new Error("Manifest paket tidak tertutup dengan benar.");
+  if (end < 0) throw new Error("Metadata manifest tidak tertutup.");
   const literal = source.slice(start, end);
   if (/[\r\n;=()]|\bfunction\b|=>/.test(literal.replace(/\\./g, ""))) {
-    throw new Error("Manifest berisi sintaks tak terduga; proses dihentikan.");
+    throw new Error("Sintaks manifest tidak dikenal; build dihentikan.");
   }
   return { metadata: Function('"use strict"; return (' + literal + ');')(), start, end };
 }
 
-async function writeChunk(output, chunk) {
-  if (!output.write(chunk)) await once(output, "drain");
+function collectAssets(root) {
+  if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error("Folder aset tidak ditemukan: " + root);
+  const files = [];
+  function walk(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.toLowerCase() !== "server_data.php") {
+        files.push({ full, filename: "/" + relative(root, full).split(sep).join("/") });
+      }
+    }
+  }
+  walk(root);
+  if (!files.length) throw new Error("Tidak ada aset yang bisa dikemas di " + root);
+  return files;
+}
+
+async function writeChunk(stream, chunk) {
+  if (!stream.write(chunk)) await once(stream, "drain");
 }
 
 async function main() {
-  const force = process.argv.includes("--force");
   const checkOnly = process.argv.includes("--check-only");
-  const rtLoader = join(CLIENT_DIR, "WebLoaderData", "RTLoader.js");
-  if (!existsSync(rtLoader)) throw new Error("File WebLoaderData/RTLoader.js tidak ditemukan.");
+  const force = process.argv.includes("--force");
+  const inputJs = findInputJs();
+  const source = readFileSync(inputJs, "utf8");
+  const wasmMatch = source.match(/findWasmBinary\(\)\s*\{\s*return\s+locateFile\("([^"]+\.wasm)"\)/);
+  if (!wasmMatch) throw new Error("Nama WASM tidak ditemukan di fungsi findWasmBinary().");
+  const inputWasm = join(CLIENT_DIR, wasmMatch[1]);
+  if (!existsSync(inputWasm)) throw new Error("File WASM pasangan tidak ditemukan: " + inputWasm);
 
-  const version = detectVersion(readFileSync(rtLoader, "utf8"));
-  if (!version) throw new Error("Versi client tidak ditemukan di RTLoader.js.");
-
-  const jsPath = join(CLIENT_DIR, CLIENT_NAME + "-" + version + ".js");
-  const outputPath = join(CLIENT_DIR, CLIENT_NAME + "-" + version + ".data");
-  if (!existsSync(jsPath)) throw new Error("File client JS tidak ditemukan: " + jsPath);
-  if (existsSync(outputPath) && !force && !checkOnly) {
-    throw new Error("File sudah ada: " + outputPath + " (gunakan --force untuk membangun ulang).");
-  }
-
-  const source = readFileSync(jsPath, "utf8");
-  const extracted = extractPackageMetadata(source);
-  const metadata = extracted.metadata;
-  const files = metadata.files;
-  if (!Array.isArray(files) || files.length === 0) throw new Error("Manifest tidak memiliki daftar file.");
-
-  console.log("Client: " + version);
-  console.log("Folder client: " + CLIENT_DIR);
-  console.log("Sumber aset GrowServer: " + ASSETS_DIR);
-  console.log("Manifest awal: " + files.length + " file");
-
-  let missing = 0;
+  const extracted = extractMetadata(source);
+  const assets = collectAssets(ASSETS_DIR);
   let offset = 0;
-  const rebasedFiles = [];
-  for (const entry of files) {
-    const relative = String(entry.filename || "").replace(/^\//, "");
-    if (!relative || relative.includes("..")) throw new Error("Path manifest tidak aman: " + entry.filename);
-    const filePath = join(ASSETS_DIR, relative);
-    if (!existsSync(filePath) || !statSync(filePath).isFile()) {
-      if (missing < 12) console.error("HILANG: " + relative);
-      missing++;
-      continue;
-    }
-    const size = statSync(filePath).size;
-    rebasedFiles.push({ ...entry, start: offset, end: offset + size });
+  const manifestFiles = assets.map((asset) => {
+    const size = statSync(asset.full).size;
+    const entry = { filename: asset.filename, start: offset, end: offset + size };
     offset += size;
-  }
+    return entry;
+  });
+  const metadata = { ...extracted.metadata, files: manifestFiles, remote_package_size: offset };
 
-  if (missing) {
-    throw new Error("Tidak bisa menyusun paket: " + missing + " file manifest tidak tersedia pada cache GrowServer.");
-  }
-
-  const nextMetadata = {
-    ...metadata,
-    files: rebasedFiles,
-    remote_package_size: offset,
-  };
-
+  console.log("Sumber client JS: " + inputJs);
+  console.log("Sumber WASM: " + inputWasm);
+  console.log("Folder aset: " + ASSETS_DIR);
+  console.log("Jumlah aset (server_data.php dikecualikan): " + assets.length);
+  console.log("Ukuran paket: " + offset.toLocaleString() + " byte");
+  console.log("Nama output: client.js, client.wasm, assets.data");
   if (checkOnly) {
-    console.log("CHECK OK: semua file manifest tersedia.");
-    console.log("Ukuran paket setelah penyesuaian: " + offset.toLocaleString() + " byte");
-    console.log("Perubahan manifest: offset dan ukuran akan disesuaikan dengan cache GrowServer.");
+    console.log("CHECK OK: seluruh aset akan dikemas; daftar file lama dari manifest tidak digunakan.");
     return;
   }
 
-  mkdirSync(CLIENT_DIR, { recursive: true });
-  const output = createWriteStream(outputPath);
+  const jsPath = join(CLIENT_DIR, ENGINE_JS);
+  const wasmPath = join(CLIENT_DIR, ENGINE_WASM);
+  const dataPath = join(CLIENT_DIR, DATA_FILE);
+  if (!force && [jsPath, wasmPath, dataPath].some(existsSync)) {
+    throw new Error("Output version-neutral sudah ada. Gunakan --force untuk mengganti.");
+  }
+
+  let nextSource = source.slice(0, extracted.start) + JSON.stringify(metadata) + source.slice(extracted.end);
+  const normalizeNames = (text) => text
+    .replaceAll(wasmMatch[1], ENGINE_WASM)
+    .replace(/ReGrowtopia-[^"']+\.data/g, DATA_FILE)
+    .replace(/datafile_ReGrowtopia-[^"']+\.data/g, "datafile_" + DATA_FILE);
+  nextSource = normalizeNames(nextSource);
+
+  const tempData = dataPath + ".tmp";
+  const output = createWriteStream(tempData);
   const hash = createHash("sha256");
   let written = 0;
-  let lastPercent = -1;
-
   try {
-    for (let i = 0; i < rebasedFiles.length; i++) {
-      const entry = rebasedFiles[i];
-      const relative = String(entry.filename).replace(/^\//, "");
-      for await (const chunk of createReadStream(join(ASSETS_DIR, relative))) {
+    for (const asset of assets) {
+      for await (const chunk of createReadStream(asset.full)) {
         hash.update(chunk);
         await writeChunk(output, chunk);
         written += chunk.length;
       }
-      const percent = Math.floor((written / offset) * 100);
-      if (percent >= lastPercent + 5) {
-        lastPercent = percent;
-        console.log("Progress: " + percent + "% (" + (written / 1048576).toFixed(1) + " MiB)");
-      }
     }
     output.end();
     await once(output, "finish");
+    if (written !== offset) throw new Error("Ukuran output tidak sesuai manifest.");
+    const digest = hash.digest("hex");
+    metadata.package_uuid = "sha256-" + digest;
+    nextSource = normalizeNames(source.slice(0, extracted.start) + JSON.stringify(metadata) + source.slice(extracted.end));
+
+    copyFileSync(inputWasm, wasmPath);
+    writeFileSync(jsPath, nextSource, "utf8");
+    renameSync(tempData, dataPath);
+
+    console.log("BUILD OK");
+    console.log("Engine: " + jsPath);
+    console.log("WASM: " + wasmPath);
+    console.log("DATA: " + dataPath);
+    console.log("SHA-256: " + digest);
+    console.log("Seluruh file aset dikemas; server_data.php tidak disertakan.");
   } catch (error) {
     output.destroy();
-    if (existsSync(outputPath)) unlinkSync(outputPath);
+    for (const file of [tempData, dataPath]) if (existsSync(file)) unlinkSync(file);
     throw error;
   }
-
-  if (written !== offset) {
-    if (existsSync(outputPath)) unlinkSync(outputPath);
-    throw new Error("Ukuran hasil tidak cocok: " + written + " byte, seharusnya " + offset + " byte.");
-  }
-
-  const sha256 = hash.digest("hex");
-  nextMetadata.package_uuid = "sha256-" + sha256;
-  const updatedSource =
-    source.slice(0, extracted.start) +
-    JSON.stringify(nextMetadata) +
-    source.slice(extracted.end);
-
-  // Write the manifest only after the data package has been completed successfully.
-  writeFileSync(jsPath, updatedSource, "utf8");
-
-  console.log("Selesai: " + outputPath);
-  console.log("Manifest diperbarui: " + jsPath);
-  console.log("File: " + rebasedFiles.length);
-  console.log("Ukuran: " + written.toLocaleString() + " byte");
-  console.log("SHA-256 / package_uuid: " + sha256);
-  console.log("VERIFIKASI: manifest dan .data sekarang memakai client " + version + " serta aset dari cache yang dipilih.");
 }
 
 main().catch((error) => {
-  console.error("\nGAGAL:", error.message);
+  console.error("\nBUILD FAILED:", error.message);
   process.exitCode = 1;
 });

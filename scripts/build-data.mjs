@@ -59,7 +59,7 @@ function extractPackageMetadata(source) {
 
   if (end < 0) throw new Error("Manifest paket tidak tertutup dengan benar.");
   const literal = source.slice(start, end);
-  if (/[\\r\\n;=()]|\\bfunction\\b|=>/.test(literal.replace(/\\\\./g, ""))) {
+  if (/[\r\n;=()]|\bfunction\b|=>/.test(literal.replace(/\\./g, ""))) {
     throw new Error("Manifest berisi sintaks tak terduga; proses dihentikan.");
   }
   return { metadata: Function('"use strict"; return (' + literal + ');')(), start, end };
@@ -99,7 +99,7 @@ async function main() {
   let offset = 0;
   const rebasedFiles = [];
   for (const entry of files) {
-    const relative = String(entry.filename || "").replace(/^\\//, "");
+    const relative = String(entry.filename || "").replace(/^\//, "");
     if (!relative || relative.includes("..")) throw new Error("Path manifest tidak aman: " + entry.filename);
     const filePath = join(ASSETS_DIR, relative);
     if (!existsSync(filePath) || !statSync(filePath).isFile()) {

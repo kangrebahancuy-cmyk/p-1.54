@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 /**
- * Build the Emscripten .data package for the local Growtopia web client.
- * Reads the manifest embedded in ReGrowtopia-<version>.js and concatenates
- * matching files from ./growtopia in manifest order.
+ * Build the Emscripten .data package from the GrowServer cache and synchronize
+ * the embedded client manifest (offsets, package size, and SHA-256 UUID).
  *
- * Usage: node scripts/build-data.mjs [--force]
+ * Usage:
+ *   node scripts/build-data.mjs
+ *   node scripts/build-data.mjs --check-only
+ *   node scripts/build-data.mjs --force
+ *
+ * Set GROWSERVER_ASSETS_DIR when the cache is outside this repository.
  */
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import {
+  createReadStream, createWriteStream, existsSync, mkdirSync,
+  readFileSync, statSync, writeFileSync, unlinkSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
@@ -52,10 +59,10 @@ function extractPackageMetadata(source) {
 
   if (end < 0) throw new Error("Manifest paket tidak tertutup dengan benar.");
   const literal = source.slice(start, end);
-  if (/[\r\n;=()]|\bfunction\b|=>/.test(literal.replace(/\\./g, ""))) {
+  if (/[\\r\\n;=()]|\\bfunction\\b|=>/.test(literal.replace(/\\\\./g, ""))) {
     throw new Error("Manifest berisi sintaks tak terduga; proses dihentikan.");
   }
-  return Function('"use strict"; return (' + literal + ');')();
+  return { metadata: Function('"use strict"; return (' + literal + ');')(), start, end };
 }
 
 async function writeChunk(output, chunk) {
@@ -64,6 +71,7 @@ async function writeChunk(output, chunk) {
 
 async function main() {
   const force = process.argv.includes("--force");
+  const checkOnly = process.argv.includes("--check-only");
   const rtLoader = join(CLIENT_DIR, "WebLoaderData", "RTLoader.js");
   if (!existsSync(rtLoader)) throw new Error("File WebLoaderData/RTLoader.js tidak ditemukan.");
 
@@ -73,43 +81,52 @@ async function main() {
   const jsPath = join(CLIENT_DIR, CLIENT_NAME + "-" + version + ".js");
   const outputPath = join(CLIENT_DIR, CLIENT_NAME + "-" + version + ".data");
   if (!existsSync(jsPath)) throw new Error("File client JS tidak ditemukan: " + jsPath);
-  if (existsSync(outputPath) && !force) {
-    console.log("File sudah ada: " + outputPath + " (gunakan --force untuk membangun ulang)");
-    return;
+  if (existsSync(outputPath) && !force && !checkOnly) {
+    throw new Error("File sudah ada: " + outputPath + " (gunakan --force untuk membangun ulang).");
   }
 
-  console.log("Membaca manifest dari " + CLIENT_NAME + "-" + version + ".js ...");
-  const metadata = extractPackageMetadata(readFileSync(jsPath, "utf8"));
+  const source = readFileSync(jsPath, "utf8");
+  const extracted = extractPackageMetadata(source);
+  const metadata = extracted.metadata;
   const files = metadata.files;
   if (!Array.isArray(files) || files.length === 0) throw new Error("Manifest tidak memiliki daftar file.");
 
-  const expectedTotal = Number(metadata.remote_package_size);
-  if (!Number.isSafeInteger(expectedTotal) || expectedTotal <= 0) throw new Error("remote_package_size tidak valid.");
-  console.log("Manifest: " + files.length + " file, total " + expectedTotal.toLocaleString() +
-    " byte (" + (expectedTotal / 1048576).toFixed(1) + " MiB)");
+  console.log("Client: " + version);
+  console.log("Sumber aset GrowServer: " + ASSETS_DIR);
+  console.log("Manifest awal: " + files.length + " file");
 
   let missing = 0;
-  let mismatched = 0;
+  let offset = 0;
+  const rebasedFiles = [];
   for (const entry of files) {
-    const relative = String(entry.filename || "").replace(/^\//, "");
+    const relative = String(entry.filename || "").replace(/^\\//, "");
     if (!relative || relative.includes("..")) throw new Error("Path manifest tidak aman: " + entry.filename);
-    const expectedSize = Number(entry.end) - Number(entry.start);
     const filePath = join(ASSETS_DIR, relative);
-    if (!existsSync(filePath)) {
-      if (missing < 8) console.error("HILANG: " + relative);
+    if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+      if (missing < 12) console.error("HILANG: " + relative);
       missing++;
       continue;
     }
-    const actualSize = statSync(filePath).size;
-    if (actualSize !== expectedSize) {
-      if (mismatched < 8) console.error("UKURAN BERBEDA: " + relative +
-        " — perlu " + expectedSize + ", ada " + actualSize);
-      mismatched++;
-    }
+    const size = statSync(filePath).size;
+    rebasedFiles.push({ ...entry, start: offset, end: offset + size });
+    offset += size;
   }
-  if (missing || mismatched) {
-    throw new Error("Cache tidak cocok: " + missing + " file hilang, " + mismatched +
-      " file ukuran berbeda. Pastikan ./growtopia berasal dari snapshot yang sesuai dengan client " + version + ".");
+
+  if (missing) {
+    throw new Error("Tidak bisa menyusun paket: " + missing + " file manifest tidak tersedia pada cache GrowServer.");
+  }
+
+  const nextMetadata = {
+    ...metadata,
+    files: rebasedFiles,
+    remote_package_size: offset,
+  };
+
+  if (checkOnly) {
+    console.log("CHECK OK: semua file manifest tersedia.");
+    console.log("Ukuran paket setelah penyesuaian: " + offset.toLocaleString() + " byte");
+    console.log("Perubahan manifest: offset dan ukuran akan disesuaikan dengan cache GrowServer.");
+    return;
   }
 
   mkdirSync(CLIENT_DIR, { recursive: true });
@@ -119,14 +136,15 @@ async function main() {
   let lastPercent = -1;
 
   try {
-    for (const entry of files) {
-      const relative = String(entry.filename).replace(/^\//, "");
+    for (let i = 0; i < rebasedFiles.length; i++) {
+      const entry = rebasedFiles[i];
+      const relative = String(entry.filename).replace(/^\\//, "");
       for await (const chunk of createReadStream(join(ASSETS_DIR, relative))) {
         hash.update(chunk);
         await writeChunk(output, chunk);
         written += chunk.length;
       }
-      const percent = Math.floor((written / expectedTotal) * 100);
+      const percent = Math.floor((written / offset) * 100);
       if (percent >= lastPercent + 5) {
         lastPercent = percent;
         console.log("Progress: " + percent + "% (" + (written / 1048576).toFixed(1) + " MiB)");
@@ -136,25 +154,34 @@ async function main() {
     await once(output, "finish");
   } catch (error) {
     output.destroy();
+    if (existsSync(outputPath)) unlinkSync(outputPath);
     throw error;
   }
 
-  if (written !== expectedTotal) {
-    throw new Error("Ukuran hasil tidak cocok: " + written + " byte, seharusnya " + expectedTotal + " byte.");
+  if (written !== offset) {
+    if (existsSync(outputPath)) unlinkSync(outputPath);
+    throw new Error("Ukuran hasil tidak cocok: " + written + " byte, seharusnya " + offset + " byte.");
   }
+
   const sha256 = hash.digest("hex");
-  const expectedHash = String(metadata.package_uuid || "").replace(/^sha256-/, "");
+  nextMetadata.package_uuid = "sha256-" + sha256;
+  const updatedSource =
+    source.slice(0, extracted.start) +
+    JSON.stringify(nextMetadata) +
+    source.slice(extracted.end);
+
+  // Write the manifest only after the data package has been completed successfully.
+  writeFileSync(jsPath, updatedSource, "utf8");
+
   console.log("Selesai: " + outputPath);
+  console.log("Manifest diperbarui: " + jsPath);
+  console.log("File: " + rebasedFiles.length);
   console.log("Ukuran: " + written.toLocaleString() + " byte");
-  console.log("SHA-256: " + sha256);
-  if (expectedHash) {
-    console.log(sha256 === expectedHash
-      ? "VERIFIKASI: SHA-256 cocok dengan package_uuid client."
-      : "PERINGATAN: SHA-256 berbeda dari package_uuid; cek versi/snapshot cache.");
-  }
+  console.log("SHA-256 / package_uuid: " + sha256);
+  console.log("VERIFIKASI: manifest dan .data sekarang memakai ukuran/offset dari cache GrowServer.");
 }
 
 main().catch((error) => {
-  console.error("\nGAGAL:", error.message);
+  console.error("\\nGAGAL:", error.message);
   process.exitCode = 1;
 });

@@ -1,77 +1,39 @@
-# HTTP configuration - proxies to the main app
-# http://:80 {
-#     reverse_proxy localhost:3000 {
-#         header_up Upgrade {http.request.header.Upgrade}
-#         header_up Connection {http.request.header.Connection}
-#         header_up Host {http.request.host}
-#     }
-# }
+# Local development: run from the GrowServer directory.
+# Caddy uses its local CA; trust Caddy's root certificate in the browser once.
+https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com {
+    tls internal
+    encode zstd gzip
 
-# HTTPS for localhost and the Growtopia logon hosts (the client alternates between growtopia1.com and growtopia2.com)
-https://localhost:443, https://growtopia1.com:443, https://www.growtopia1.com:443, https://growtopia2.com:443, https://www.growtopia2.com:443 {
-	log {
-		output stdout
-		format console
-	}
-
-  # Deprecated v5.59+, we'll use internal TLS instead
-	# tls .cache/tls/cert.pem .cache/tls/key.pem
-
-	tls internal
-
-	handle /growtopia/server_data.php {
-		reverse_proxy localhost:17900 {
-			header_up Upgrade {http.request.header.Upgrade}
-			header_up Connection {http.request.header.Connection}
-			header_up Host {http.request.host}
-		}
-	}
-
-	handle {
-		respond 404
-	}
-}
-
-# Domain-specific configuration for login.growserver.test using automatic local HTTPS
-# Change this if you own a specific domain
-login.growserver.test {
-	log {
-		output stdout
-		format console
-	}
-
-	# Please comment this if you using actual domain
-	tls internal
-
-	reverse_proxy localhost:17901 {
-		header_up Upgrade {http.request.header.Upgrade}
-		header_up Connection {http.request.header.Connection}
-		header_up Host {http.request.host}
-	}
-}
-
-# HTTP to HTTPS redirect for login.growserver.test
-http://login.growserver.test {
-	redir https://login.growserver.test{uri} permanent
-}
-
-cdn.growserver.test {
-  log {
-      output stdout
-      format console
-  }
-
-  # Please comment this if you using actual domain
-  tls internal
-
-    reverse_proxy localhost:17902 {
-        header_up Upgrade {http.request.header.Upgrade}
-        header_up Connection {http.request.header.Connection}
-        header_up Host {http.request.host}
+    header {
+        Cross-Origin-Opener-Policy "same-origin"
+        Cross-Origin-Embedder-Policy "require-corp"
+        X-Content-Type-Options "nosniff"
     }
-}
 
-# HTTP to HTTPS redirect for cdn.growserver.test
-http://cdn.growserver.test {
-	redir https://cdn.growserver.test{uri} permanent
+    handle /growtopia/server_data.php {
+        reverse_proxy 127.0.0.1:17900
+    }
+
+    handle /player/* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /login* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /register* {
+        reverse_proxy 127.0.0.1:17901
+    }
+    handle /dashboard* {
+        reverse_proxy 127.0.0.1:17901
+    }
+
+    handle /growtopia/* {
+        reverse_proxy 127.0.0.1:17902
+    }
+
+    handle {
+        root * ../creativegrowtopia_web
+        try_files {path} /index.html
+        file_server
+    }
 }

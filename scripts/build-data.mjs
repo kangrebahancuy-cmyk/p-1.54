@@ -72,9 +72,11 @@ function findInputJs() {
 }
 
 function extractMetadata(source) {
-  const marker = "})({files:";
+  // Emscripten emits the metadata object as `})({"files":...})()`.
+  // Match the invocation boundary, not the first property spelling: JSON keys are quoted.
+  const marker = "})({";
   const markerIndex = source.indexOf(marker);
-  if (markerIndex < 0) throw new Error('Manifest Emscripten tidak ditemukan (marker "})({files:" tidak ada).');
+  if (markerIndex < 0) throw new Error('Manifest Emscripten tidak ditemukan (pemanggilan metadata `})({ ... })()` tidak ditemukan).');
   const start = markerIndex + 3;
   let depth = 0, end = -1, inString = false, quote = "";
   for (let i = start; i < source.length; i++) {

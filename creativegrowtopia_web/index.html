@@ -48,9 +48,12 @@
 
       .logo {
           display: block;
-          width: max-width: 100vw;
-          height: max-height: 70vh;
-          z-index: -1;
+          width: auto;
+          max-width: min(90vw, 600px);
+          height: auto;
+          max-height: 70vh;
+          object-fit: contain;
+          z-index: 1;
       }
 
       .progress {
@@ -167,14 +170,14 @@
 
   <body>
 		<div id="loader" class="loaderStyle">
-			<img class="logo" src="WebLoaderData/logo.png">
+			<img class="logo" src="/WebLoaderData/logo.png" alt="Creative Growtopia">
 			<div class="spinner"></div>
 			<div class="loadingtext">Setting up...</div>
 			
 			<div class="progress"><div class="full"></div></div>
 		</div>
 		<div id="interstitial" class="loaderStyle">
-			<img class="logo" src="WebLoaderData/logo.png">
+			<img class="logo" src="/WebLoaderData/logo.png" alt="Creative Growtopia">
 			<br/>
 			<div class="loadingtext" id="errortext"></div>
 			<br/>

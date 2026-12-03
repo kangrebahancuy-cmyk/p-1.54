@@ -4,15 +4,22 @@ import { ensureTlsCertificate } from "../utils/tls";
 import { TextParser } from "../utils/text-parser";
 import { logger } from "../utils/logger";
 import { serverManager } from "../game/server/server-manager";
-import { getServerAddress } from "../configs/server-config";
+import { getServerAddress, getWebBridgeAdvertisePort } from "../configs/server-config";
 
 function createLoginText(): string {
   const optimalServer = serverManager.getOptimalServer("least_connections");
   const selectedPort = optimalServer ? optimalServer.port.toString() : "17091";
 
+  // The CreativeGrowtopia web client speaks ENet over WebSocket: it connects to
+  // wss://<server>:<port>/ where <server>/<port> come straight from this
+  // discovery response. Desktop clients use the same host/port over UDP, so
+  // one shared response serves both (the WebSocket bridge listens on TCP while
+  // the ENet host listens on UDP of the same port).
+  const advertisePort = getWebBridgeAdvertisePort() ?? selectedPort;
+
   const text = new TextParser();
   text.add("server", getServerAddress());
-  text.add("port", selectedPort);
+  text.add("port", advertisePort);
   text.add("loginurl", HTTPS.LOGIN_URL);
 
   return text.toString() + "\nRTENDMARKERBS1001";

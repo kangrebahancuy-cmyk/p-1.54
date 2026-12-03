@@ -4,6 +4,7 @@ import { startGameServer, shutdownGameServer } from "./game";
 import { createHonoServer } from "./services/https-server";
 import { createLoginServer } from "./services/login-server";
 import { createCdnServer } from "./services/cdn-server";
+import { startWebsocketBridge, stopWebsocketBridge } from "./services/websocket-bridge";
 import { logger } from "./utils/logger";
 import { loadServerConfig } from "./configs/server-config";
 import { runMigrations } from "./database";
@@ -38,6 +39,9 @@ function setupGracefulShutdown(): void {
     } catch (err) {
       logger.error({ err }, "failed to save game state during shutdown");
     }
+
+    // Stop the WebSocket <-> UDP ENet bridge for the web client
+    stopWebsocketBridge();
 
     // Stop Caddy reverse proxy subprocess if running
     stopCaddy();
@@ -95,6 +99,10 @@ async function startServer(): Promise<void> {
     await createHonoServer();
     await createLoginServer();
     await createCdnServer();
+
+    // WebSocket <-> UDP ENet bridge so the browser client can reach the game server
+    startWebsocketBridge();
+
     await startGameServer();
 
     logger.info("server ready to use");

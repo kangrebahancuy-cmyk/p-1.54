@@ -54,6 +54,7 @@
     "commander": "^15.0.0",
     "concurrently": "^10.0.6",
     "dayjs": "^1.11.23",
+    "fast-copy": "^4.3.4",
     "fast-xml-parser": "^5.11.2",
     "grow-items": "^1.3.8",
     "growtopia.wasm": "^0.2.0",

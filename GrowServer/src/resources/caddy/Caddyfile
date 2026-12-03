@@ -37,6 +37,18 @@
         reverse_proxy 127.0.0.1:17902
     }
 
+    # ENet WebSocket endpoint for the CreativeGrowtopia browser client.
+    # The client connects to wss://<host>:<port>/ where <host>/<port> are the
+    # values from server_data.php; Caddy terminates WSS and forwards to the
+    # WebSocket <-> UDP ENet bridge, which relays to the UDP game server.
+    @websocket {
+        header Connection *Upgrade*
+        header Upgrade websocket
+    }
+    handle @websocket {
+        reverse_proxy 127.0.0.1:17012
+    }
+
     # Static browser client.
     handle {
         root * ../creativegrowtopia_web

@@ -18,6 +18,30 @@ export interface ServerConfig {
     cdn_server?: string | undefined;
     cdn_server_path?: string | undefined;
   };
+  web?: {
+    /** Enables the WebSocket <-> UDP ENet bridge for the browser client. */
+    enabled?: boolean | undefined;
+    /** TCP port the bridge itself listens on (Caddy reverse-proxies WSS here). */
+    bridge_port?: number | undefined;
+    /** UDP host of the ENet game server the bridge forwards to. */
+    game_host?: string | undefined;
+    /** UDP port of the ENet game server the bridge forwards to (defaults to first game port). */
+    game_port?: number | undefined;
+    /** Port advertised to web clients in the relay handshake (defaults to first game port). */
+    advertise_port?: number | undefined;
+    /** Session idle timeout in milliseconds. */
+    idle_timeout_ms?: number | undefined;
+  };
+}
+
+export interface WebBridgeConfig {
+  enabled: boolean;
+  listenHost: string;
+  listenPort: number;
+  gameHost: string | undefined;
+  gamePort: number | undefined;
+  advertisePort: number | undefined;
+  idleTimeoutMs: number;
 }
 
 const DEFAULT_SERVER_CONFIG: ServerConfig = {
@@ -31,6 +55,11 @@ const DEFAULT_SERVER_CONFIG: ServerConfig = {
     default_cdn_server: "growserver-cache.netlify.app",
     cdn_server: "cdn.growserver.test",
     cdn_server_path: "growtopia/",
+  },
+  web: {
+    enabled: true,
+    bridge_port: 17012,
+    idle_timeout_ms: 5 * 60_000,
   },
 };
 
@@ -59,6 +88,30 @@ const DEFAULT_TOML_CONTENT = `# GrowServer Configuration File
 
   # Where it stores the CDN server content.
   cdn_server_path = "growtopia/"
+
+
+[web]
+  # Bridge WebSocket <-> UDP for the CreativeGrowtopia browser client.
+  # The browser client speaks ENet over WebSocket (Emscripten SOCKFS relay);
+  # the bridge translates each binary WebSocket message into one ENet UDP
+  # datagram toward the game server, and replies back to the same WebSocket.
+  # Caddy terminates WSS on the advertised game port and proxies here.
+  enabled = true
+
+  # TCP port this bridge listens on. Point the Caddy websocket route here.
+  bridge_port = 17012
+
+  # UDP host of the ENet game server (default: 127.0.0.1).
+  # game_host = "127.0.0.1"
+
+  # UDP port of the ENet game server (default: first entry of game.server_ports).
+  # game_port = 17091
+
+  # Port reported to the browser in the relay handshake (default: first entry of game.server_ports).
+  # advertise_port = 17091
+
+  # Drop a browser session after this much silence, in milliseconds.
+  idle_timeout_ms = 300000
 `;
 
 let serverConfig: ServerConfig = DEFAULT_SERVER_CONFIG;
@@ -180,6 +233,24 @@ export async function loadServerConfig(): Promise<ServerConfig> {
         ? gameObj["cdn_server_path"].trim()
         : DEFAULT_SERVER_CONFIG.game.cdn_server_path;
 
+    // Optional [web] section for the WebSocket <-> UDP ENet bridge.
+    const webObj = (parsed["web"] as Record<string, unknown>) || {};
+    const enabled = typeof webObj["enabled"] === "boolean" ? webObj["enabled"] : DEFAULT_SERVER_CONFIG.web?.enabled ?? true;
+    const bridgePort = Number(webObj["bridge_port"]);
+    const gameHost =
+      typeof webObj["game_host"] === "string" && webObj["game_host"].trim() ? webObj["game_host"].trim() : undefined;
+    const gamePortRaw = Number(webObj["game_port"]);
+    const advertisePortRaw = Number(webObj["advertise_port"]);
+    const idleTimeoutRaw = Number(webObj["idle_timeout_ms"]);
+    const loadedWeb: ServerConfig["web"] = {
+      enabled,
+      bridge_port: Number.isInteger(bridgePort) && bridgePort > 0 && bridgePort <= 65535 ? bridgePort : DEFAULT_SERVER_CONFIG.web?.bridge_port ?? 17012,
+      game_host: gameHost,
+      game_port: Number.isInteger(gamePortRaw) && gamePortRaw > 0 && gamePortRaw <= 65535 ? gamePortRaw : undefined,
+      advertise_port: Number.isInteger(advertisePortRaw) && advertisePortRaw > 0 && advertisePortRaw <= 65535 ? advertisePortRaw : undefined,
+      idle_timeout_ms: idleTimeoutRaw > 0 ? Math.floor(idleTimeoutRaw) : DEFAULT_SERVER_CONFIG.web?.idle_timeout_ms ?? 300000,
+    };
+
     const loadedConfig: ServerConfig = {
       server: {
         host: host || "127.0.0.1",
@@ -192,6 +263,7 @@ export async function loadServerConfig(): Promise<ServerConfig> {
         cdn_server: cdnServer,
         cdn_server_path: cdnServerPath,
       },
+      web: loadedWeb,
     };
 
     serverConfig = loadedConfig;
@@ -204,3 +276,34 @@ export async function loadServerConfig(): Promise<ServerConfig> {
 }
 
 export { serverConfig };
+
+/**
+ * Resolved configuration for the WebSocket <-> UDP ENet bridge ([web] section).
+ * Falls back to the first game server port for game/advertise ports.
+ */
+export function getWebBridgeConfig(): WebBridgeConfig {
+  const web = serverConfig?.web ?? {};
+  const gamePorts = serverConfig?.game.server_ports ?? [17091];
+  const firstGamePort = gamePorts[0] ?? 17091;
+
+  return {
+    enabled: web.enabled ?? true,
+    listenHost: "127.0.0.1",
+    listenPort: web.bridge_port ?? 17012,
+    gameHost: web.game_host,
+    gamePort: web.game_port ?? firstGamePort,
+    advertisePort: web.advertise_port ?? firstGamePort,
+    idleTimeoutMs: web.idle_timeout_ms ?? 300000,
+  };
+}
+
+/**
+ * Port advertised to web clients in server_data.php discovery and the relay
+ * handshake: Caddy serves WSS on this TCP port and proxies it to the bridge.
+ * Null when the web bridge is disabled.
+ */
+export function getWebBridgeAdvertisePort(): number | undefined {
+  const web = getWebBridgeConfig();
+  if (!web.enabled) return undefined;
+  return web.advertisePort;
+}

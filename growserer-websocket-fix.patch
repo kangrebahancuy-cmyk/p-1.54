@@ -1,0 +1,68 @@
+From d586d2b66e176ac6d888cdd352c0d79ec42c05fd Mon Sep 17 00:00:00 2001
+From: kangrebahancuy-cmyk <kangrebahancuy@gmail.com>
+Date: Fri, 4 Dec 2026 16:54:39 +0800
+Subject: [PATCH] Route game WebSocket to local GrowServer instead of hardcoded
+ CreativePS
+
+The CreativePS web build hardcodes its ENet WebSocket relay to
+ws.creativeps.eu / play.creativeps.eu, so redirecting growtopia1.com
+(discovery) alone left the game connected to the live CreativePS server.
+
+- GameInterstitial.js: set Module.websocket.url to the page origin so the
+  game WebSocket always goes through local Caddy to the WS<->UDP bridge.
+- Caddyfile + Caddyfile.dev: terminate WSS for ws.creativeps.eu and
+  play.creativeps.eu and reverse-proxy to the bridge.
+
+Also add ws.creativeps.eu and play.creativeps.eu to the local hosts file
+pointing at 127.0.0.1.
+---
+ GrowServer/src/resources/caddy/Caddyfile                | 2 +-
+ GrowServer/src/resources/caddy/Caddyfile.dev            | 2 +-
+ creativegrowtopia_web/WebLoaderData/GameInterstitial.js | 8 ++++++++
+ 3 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/GrowServer/src/resources/caddy/Caddyfile b/GrowServer/src/resources/caddy/Caddyfile
+index 8d9eeb7..bfda77d 100644
+--- a/GrowServer/src/resources/caddy/Caddyfile
++++ b/GrowServer/src/resources/caddy/Caddyfile
+@@ -3,7 +3,7 @@
+ # Set PUBLIC_DOMAIN to the DNS name pointing to this machine.
+ # Caddy automatically obtains and renews a trusted HTTPS certificate.
+ 
+-{$PUBLIC_DOMAIN:localhost} {
++{$PUBLIC_DOMAIN:localhost}, https://ws.creativeps.eu, https://play.creativeps.eu {
+     encode zstd gzip
+ 
+     # Required by the WebAssembly build (SharedArrayBuffer / shared memory).
+diff --git a/GrowServer/src/resources/caddy/Caddyfile.dev b/GrowServer/src/resources/caddy/Caddyfile.dev
+index 0f90076..b58b9de 100644
+--- a/GrowServer/src/resources/caddy/Caddyfile.dev
++++ b/GrowServer/src/resources/caddy/Caddyfile.dev
+@@ -1,6 +1,6 @@
+ # Local development: run from the GrowServer directory.
+ # All game, login, and CDN hostnames resolve to this local Caddy instance.
+-https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test {
++https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test, https://ws.creativeps.eu, https://play.creativeps.eu {
+     tls internal
+     encode zstd gzip
+ 
+diff --git a/creativegrowtopia_web/WebLoaderData/GameInterstitial.js b/creativegrowtopia_web/WebLoaderData/GameInterstitial.js
+index 8e2de7d..a5da468 100644
+--- a/creativegrowtopia_web/WebLoaderData/GameInterstitial.js
++++ b/creativegrowtopia_web/WebLoaderData/GameInterstitial.js
+@@ -316,4 +316,12 @@ initInterstitial();
+ 
+ var Module =
+ {
++	// The CreativePS build hardcodes its ENet WebSocket relay to
++	// ws.creativeps.eu / play.creativeps.eu. Force every game WebSocket to the
++	// page origin instead (GrowServer Caddy), which routes WSS to the local
++	// WebSocket<->UDP bridge on 127.0.0.1:17012. This makes the browser client
++	// talk to the local GrowServer instead of the live CreativePS server.
++	websocket: {
++		url: "wss://" + window.location.host + "/"
++	}
+ };
+-- 
+2.43.0
+

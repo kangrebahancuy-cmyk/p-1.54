@@ -3,13 +3,13 @@
 Repository ini menjalankan dua bagian secara lokal di **Windows dan Linux (juga macOS)**:
 
 - **GrowServer**: game server, login/API, CDN dan (melalui Caddy) HTTPS reverse proxy.
-- **CreativeGrowtopia Web**: browser client dari folder \`creativegrowtopia_web/\`.
+- **CreativeGrowtopia Web**: browser client dari folder `creativegrowtopia_web/`.
 
 Client memakai nama file universal:
 
-- \`client.js\`
-- \`client.wasm\`
-- \`assets.data\`
+- `client.js`
+- `client.wasm`
+- `assets.data`
 
 Ketiga file tersebut harus berasal dari satu build yang sama. Mengganti nama file tidak membuat engine JS/WASM dari build berbeda menjadi kompatibel.
 
@@ -17,62 +17,62 @@ Ketiga file tersebut harus berasal dari satu build yang sama. Mengganti nama fil
 
 | Sistem operasi | Jalankan server | Jalankan client web |
 |---|---|---|
-| Windows | \`START_GROWSERVER.bat\` (klik dua kali) | \`START_WEB.bat\` (klik dua kali) |
-| Linux / macOS | \`./START_GROWSERVER.sh\` | \`./START_WEB.sh\` |
+| Windows | `START_GROWSERVER.bat` (klik dua kali) | `START_WEB.bat` (klik dua kali) |
+| Linux / macOS | `./START_GROWSERVER.sh` | `./START_WEB.sh` |
 
-Skrip \`.sh\` melakukan hal yang sama dengan \`.bat\`: cek Bun, install dependency, setup awal, refresh Caddyfile lokal, cek DNS hosts, cek server discovery, lalu membuka client. Kedua skrip adalah dua proses terpisah — jalankan server dulu.
+Skrip `.sh` melakukan hal yang sama dengan `.bat`: cek Bun, install dependency, setup awal, refresh Caddyfile lokal, cek DNS hosts, cek server discovery, lalu membuka client. Kedua skrip adalah dua proses terpisah — jalankan server dulu.
 
-\`\`\`bash
+```bash
 # Linux / macOS, sekali saja setelah clone:
 chmod +x START_GROWSERVER.sh START_WEB.sh
-\`\`\`
+```
 
 ## Persyaratan
 
 - **Windows 10/11 64-bit** atau **Linux 64-bit** (Debian/Ubuntu/Fedora/Arch dan sejenisnya; macOS juga didukung).
 - [Bun](https://bun.sh/) versi yang sesuai dengan project (README GrowServer mensyaratkan Bun 1.4+).
-- Caddy untuk HTTPS lokal. Script GrowServer akan mencoba menggunakan Caddy yang sudah terpasang atau otomatis mengunduhnya ke \`GrowServer/.cache/bin\`.
+- Caddy untuk HTTPS lokal. Script GrowServer akan mencoba menggunakan Caddy yang sudah terpasang atau otomatis mengunduhnya ke `GrowServer/.cache/bin`.
 - Browser modern dengan WebAssembly dan SharedArrayBuffer.
-- \`curl\` (sudah ada secara default di Windows 10/11 dan hampir semua distro Linux).
+- `curl` (sudah ada secara default di Windows 10/11 dan hampir semua distro Linux).
 
 Periksa instalasi:
 
-\`\`\`bash
+```bash
 bun --version
-\`\`\`
+```
 
 Install Bun (jika belum):
 
-\`\`\`powershell
+```powershell
 # Windows (PowerShell):
 powershell -c "irm bun.sh/install.ps1 | iex"
-\`\`\`
+```
 
-\`\`\`bash
+```bash
 # Linux / macOS:
 curl -fsSL https://bun.sh/install | bash
-\`\`\`
+```
 
 ## 1. Persiapan pertama kali
 
-Buka terminal di folder repository (folder yang berisi \`GrowServer\`, \`creativegrowtopia_web\`, \`growtopia\`, dan \`scripts\`). Perintahnya identik di Windows dan Linux:
+Buka terminal di folder repository (folder yang berisi `GrowServer`, `creativegrowtopia_web`, `growtopia`, dan `scripts`). Perintahnya identik di Windows dan Linux:
 
-\`\`\`bash
+```bash
 cd GrowServer
 bun install
 bun run setup --with-caddy
-\`\`\`
+```
 
 Perintah setup menyiapkan konfigurasi, TLS, database/migration, item data dan metadata wiki. Proses pertama kali dapat memerlukan waktu dan koneksi internet.
 
 Setelah selesai, periksa file:
 
-\`\`\`text
+```text
 GrowServer/configs/server.toml
 GrowServer/configs/caddy/Caddyfile.dev
 GrowServer/.cache/bin/caddy.exe    (Windows)
 GrowServer/.cache/bin/caddy       (Linux/macOS)
-\`\`\`
+```
 
 Konfigurasi server default untuk local development menggunakan alamat loopback. Jika kamu mengubah alamat/port, sesuaikan dengan konfigurasi client dan firewall.
 
@@ -82,21 +82,21 @@ Domain Growtopia harus diarahkan ke 127.0.0.1 hanya untuk pengujian lokal.
 
 **Windows** — buka Notepad **Run as administrator**, lalu edit:
 
-\`\`\`text
+```text
 C:\Windows\System32\drivers\etc\hosts
-\`\`\`
+```
 
-**Linux / macOS** — edit \`/etc/hosts\` dengan sudo:
+**Linux / macOS** — edit `/etc/hosts` dengan sudo:
 
-\`\`\`bash
+```bash
 sudo nano /etc/hosts
 # atau tambahkan langsung:
 echo "127.0.0.1 growtopia1.com www.growtopia1.com growtopia2.com www.growtopia2.com login.growserver.test cdn.growserver.test localhost" | sudo tee -a /etc/hosts
-\`\`\`
+```
 
 Tambahkan baris berikut jika belum ada:
 
-\`\`\`hosts
+```hosts
 127.0.0.1 growtopia1.com
 127.0.0.1 www.growtopia1.com
 127.0.0.1 growtopia2.com
@@ -104,7 +104,7 @@ Tambahkan baris berikut jika belum ada:
 127.0.0.1 login.growserver.test
 127.0.0.1 cdn.growserver.test
 127.0.0.1 localhost
-\`\`\`
+```
 
 Simpan file hosts. Jangan menambahkan duplikat jika entri tersebut sudah tersedia.
 
@@ -112,40 +112,40 @@ Simpan file hosts. Jangan menambahkan duplikat jika entri tersebut sudah tersedi
 
 **Windows** — klik dua kali:
 
-\`\`\`text
+```text
 START_GROWSERVER.bat
-\`\`\`
+```
 
 **Linux / macOS**:
 
-\`\`\`bash
+```bash
 ./START_GROWSERVER.sh
-\`\`\`
+```
 
 Atau dari terminal (semua OS, sama saja):
 
-\`\`\`bash
+```bash
 cd GrowServer
 bun run start:local
-\`\`\`
+```
 
-Mode \`start:local\` menjalankan GrowServer dan mencoba menyalakan Caddy reverse proxy lokal. Caddy dev config melayani web client dan route server pada HTTPS lokal.
+Mode `start:local` menjalankan GrowServer dan mencoba menyalakan Caddy reverse proxy lokal. Caddy dev config melayani web client dan route server pada HTTPS lokal.
 
 **Catatan Linux**: Caddy bind port 443/80 (di bawah 1024) yang butuh izin khusus. Jika Caddy gagal bind port, pilih salah satu:
 
-\`\`\`bash
+```bash
 # Opsi A - beri capability sekali saja (tanpa sudo tiap run):
 sudo setcap 'cap_net_bind_service=+ep' "$(command -v caddy || echo GrowServer/.cache/bin/caddy)"
 
 # Opsi B - jalankan skrip dengan sudo:
 sudo -E ./START_GROWSERVER.sh
-\`\`\`
+```
 
 Untuk membuka client yang disajikan oleh Caddy, gunakan:
 
-\`\`\`text
+```text
 https://localhost/
-\`\`\`
+```
 
 Jika browser memperingatkan sertifikat lokal, trust root CA milik Caddy pada komputer/browser ini. Jangan menonaktifkan pemeriksaan TLS untuk domain publik.
 
@@ -153,7 +153,7 @@ Jika browser memperingatkan sertifikat lokal, trust root CA milik Caddy pada kom
 
 Client browser tidak bisa mengirim paket UDP langsung. Client ini memakai build Emscripten: ENet di dalam WASM berjalan di atas socket UDP simulasi Emscripten (SOCKFS) yang transport aslinya **WebSocket**. GrowServer sendiri mendengarkan ENet melalui **UDP**. Keduanya dijembatani oleh komponen bridge:
 
-\`\`\`text
+```text
 Browser (client.js + client.wasm)
    |  ENet over WebSocket (wss://<server>:<port>/)
    v
@@ -164,7 +164,7 @@ WebSocket <-> UDP ENet Bridge (GrowServer/src/services/websocket-bridge.ts)
    |  ENet datagram UDP 1:1 per pesan WebSocket
    v
 GrowServer ENet/UDP 127.0.0.1:17091
-\`\`\`
+```
 
 Bridge otomatis ikut berjalan saat `bun run start:local` atau `bun run start`. Konfigurasi di `GrowServer/configs/server.toml` bagian `[web]` (contoh lengkap di `GrowServer/server.toml.example`):
 
@@ -188,86 +188,86 @@ Karena desktop (UDP) dan browser (WSS) sama-sama memakai nilai `server|127.0.0.1
 
 **Windows** — klik dua kali:
 
-\`\`\`text
+```text
 START_WEB.bat
-\`\`\`
+```
 
 **Linux / macOS**:
 
-\`\`\`bash
+```bash
 ./START_WEB.sh
-\`\`\`
+```
 
 Kedua skrip tidak menjalankan server web sendiri: mereka memeriksa DNS lokal, meminta `server_data.php` langsung dari GrowServer, lalu membuka `https://growtopia1.com/` yang dilayani Caddy (browser dibuka otomatis dengan `start` di Windows / `xdg-open` di Linux).
 
 Untuk static web server Bun terpisah (opsional, tanpa discovery GrowServer):
 
-\`\`\`bash
+```bash
 bun run scripts/serve-web.ts
-\`\`\`
+```
 
 Server web ini mengirim header yang dibutuhkan client:
 
-- \`Cross-Origin-Opener-Policy: same-origin\`
-- \`Cross-Origin-Embedder-Policy: require-corp\`
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
 
 Alamat localhost dianggap secure context oleh browser. Jalankan GrowServer terlebih dahulu agar endpoint game/login/CDN tersedia. Untuk jalur lokal terintegrasi yang direkomendasikan, gunakan URL HTTPS Caddy di bagian sebelumnya; jangan menjalankan dua web server pada port yang sama.
 
 Untuk mengganti host/port web:
 
-\`\`\`bat
+```bat
 :: Windows
 set WEB_HOST=127.0.0.1
 set WEB_PORT=8080
 bun run scripts\serve-web.ts
-\`\`\`
+```
 
-\`\`\`bash
+```bash
 # Linux / macOS
 export WEB_HOST=127.0.0.1
 export WEB_PORT=8080
 bun run scripts/serve-web.ts
-\`\`\`
+```
 
 ## 5. Build ulang assets.data
 
 Dari root repository (sama di semua OS):
 
-\`\`\`bash
+```bash
 node ./scripts/build-data.mjs --check-only
 node ./scripts/build-data.mjs --force
-\`\`\`
+```
 
-Builder membaca semua file di \`growtopia/\` secara rekursif dan mengecualikan \`server_data.php\`. Output ditulis ke \`creativegrowtopia_web/\` sebagai \`client.js\`, \`client.wasm\`, dan \`assets.data\`.
+Builder membaca semua file di `growtopia/` secara rekursif dan mengecualikan `server_data.php`. Output ditulis ke `creativegrowtopia_web/` sebagai `client.js`, `client.wasm`, dan `assets.data`.
 
-Jika client engine input belum tersedia dengan nama universal, builder memerlukan tepat satu file \`ReGrowtopia-*.js\` dan file WASM pasangannya sebagai sumber migrasi. Jangan mencampur file JS dan WASM dari build berbeda.
+Jika client engine input belum tersedia dengan nama universal, builder memerlukan tepat satu file `ReGrowtopia-*.js` dan file WASM pasangannya sebagai sumber migrasi. Jangan mencampur file JS dan WASM dari build berbeda.
 
 ## 6. Troubleshooting
 
 | Gejala | Pemeriksaan |
 |---|---|
-| \`bun is not recognized\` / \`bun: command not found\` | Install Bun, tutup dan buka ulang terminal. Linux: \`curl -fsSL https://bun.sh/install \| bash\` lalu reload shell. |
-| Caddy tidak ditemukan | Jalankan \`bun run setup --with-caddy\` dari folder \`GrowServer\`, atau install Caddy. |
-| Linux: Caddy gagal bind port 443/80 | \`sudo setcap 'cap_net_bind_service=+ep' "$(command -v caddy || echo GrowServer/.cache/bin/caddy)"\` atau \`sudo -E ./START_GROWSERVER.sh\`. |
-| Linux: \`Permission denied\` saat menjalankan \`.sh\` | \`chmod +x START_GROWSERVER.sh START_WEB.sh\`. |
-| Linux: \`curl\` / \`getent\` tidak ada | \`sudo apt install curl\` (atau sesuai distro); START_WEB.sh juga otomatis fallback ke \`python3\` untuk cek DNS. |
+| `bun is not recognized` / `bun: command not found` | Install Bun, tutup dan buka ulang terminal. Linux: `curl -fsSL https://bun.sh/install \| bash` lalu reload shell. |
+| Caddy tidak ditemukan | Jalankan `bun run setup --with-caddy` dari folder `GrowServer`, atau install Caddy. |
+| Linux: Caddy gagal bind port 443/80 | `sudo setcap 'cap_net_bind_service=+ep' "$(command -v caddy || echo GrowServer/.cache/bin/caddy)"` atau `sudo -E ./START_GROWSERVER.sh`. |
+| Linux: `Permission denied` saat menjalankan `.sh` | `chmod +x START_GROWSERVER.sh START_WEB.sh`. |
+| Linux: `curl` / `getent` tidak ada | `sudo apt install curl` (atau sesuai distro); START_WEB.sh juga otomatis fallback ke `python3` untuk cek DNS. |
 | Browser menolak SharedArrayBuffer | Pastikan halaman dibuka melalui HTTPS Caddy atau localhost dan kedua header COOP/COEP ada di Network → Response Headers. |
 | Sertifikat lokal ditolak | Trust Caddy local root CA, lalu buka ulang browser. |
-| Client gagal mengambil \`client.js\`, \`client.wasm\`, atau \`assets.data\` | Pastikan ketiga file berada di \`creativegrowtopia_web/\` dan nama pada loader sama persis. |
-| Server game tidak bisa dihubungi | Periksa \`GrowServer/configs/server.toml\`, hosts file, Caddy, dan UDP port yang dikonfigurasi di \`game.server_ports\`. |
-| Data cache tidak ditemukan | Pastikan struktur folder \`growtopia/\` tetap dipertahankan dan CDN route GrowServer berjalan. |
+| Client gagal mengambil `client.js`, `client.wasm`, atau `assets.data` | Pastikan ketiga file berada di `creativegrowtopia_web/` dan nama pada loader sama persis. |
+| Server game tidak bisa dihubungi | Periksa `GrowServer/configs/server.toml`, hosts file, Caddy, dan UDP port yang dikonfigurasi di `game.server_ports`. |
+| Data cache tidak ditemukan | Pastikan struktur folder `growtopia/` tetap dipertahankan dan CDN route GrowServer berjalan. |
 
 ## 7. Port
 
 - TCP 443: HTTPS Caddy local.
 - TCP 80: HTTP/HTTPS certificate handling jika digunakan Caddy.
-- UDP 17091: game server default; cek \`GrowServer/configs/server.toml\` untuk port aktual.
-- TCP 17012: WebSocket <-> UDP ENet bridge untuk client web; route \`@websocket\` Caddy mem-proxy WSS ke port ini.
-- TCP 8080: static web server terpisah dari \`serve-web.ts\` (opsional).
+- UDP 17091: game server default; cek `GrowServer/configs/server.toml` untuk port aktual.
+- TCP 17012: WebSocket <-> UDP ENet bridge untuk client web; route `@websocket` Caddy mem-proxy WSS ke port ini.
+- TCP 8080: static web server terpisah dari `serve-web.ts` (opsional).
 
 ## Catatan
 
-- \`START_GROWSERVER\` dan \`START_WEB\` (`.bat` di Windows, `.sh` di Linux/macOS) adalah dua proses terpisah.
-- Untuk pengalaman lokal yang paling dekat dengan deployment GrowServer, jalankan GrowServer dengan Caddy lalu buka \`https://localhost/\`.
-- Jangan membuka halaman client dengan \`file://\`; gunakan HTTP localhost atau HTTPS.
+- `START_GROWSERVER` dan `START_WEB` (`.bat` di Windows, `.sh` di Linux/macOS) adalah dua proses terpisah.
+- Untuk pengalaman lokal yang paling dekat dengan deployment GrowServer, jalankan GrowServer dengan Caddy lalu buka `https://localhost/`.
+- Jangan membuka halaman client dengan `file://`; gunakan HTTP localhost atau HTTPS.
 - Jangan mengekspos konfigurasi local testing ke internet tanpa mengubah domain, TLS, alamat server, firewall dan konfigurasi keamanan.

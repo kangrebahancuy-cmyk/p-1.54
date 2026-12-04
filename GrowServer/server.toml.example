@@ -22,3 +22,24 @@ switch_sub_server_ip = "YOUR_PUBLIC_IP_OR_DOMAIN"
 default_cdn_server = "YOUR_PUBLIC_DOMAIN"
 cdn_server = "YOUR_PUBLIC_DOMAIN"
 cdn_server_path = "growtopia/"
+
+[web]
+# WebSocket <-> UDP ENet bridge for the CreativeGrowtopia browser client.
+# The browser client speaks ENet over WebSocket; the bridge relays each
+# binary WebSocket message as one UDP datagram to the game server.
+# All keys are optional; defaults are shown as comments.
+
+# Master switch for the bridge service.
+enabled = true
+
+# TCP port the bridge listens on. Caddy's @websocket route
+# reverse-proxies WSS traffic to 127.0.0.1:<bridge_port>.
+bridge_port = 17012
+
+# UDP destination of the game server. Defaults to 127.0.0.1 and the
+# first entry of game.server_ports.
+# game_host = "127.0.0.1"
+# advertise_port = 17091
+
+# Drop bridge sessions idle for this long (milliseconds).
+idle_timeout_ms = 300000

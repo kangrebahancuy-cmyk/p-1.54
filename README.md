@@ -108,6 +108,36 @@ Tambahkan baris berikut jika belum ada:
 
 Simpan file hosts. Jangan menambahkan duplikat jika entri tersebut sudah tersedia.
 
+> **Jangan** menambahkan `ws.creativeps.eu` / `play.creativeps.eu` ke file hosts. Itu tidak dibutuhkan lagi (lihat bagian 2b). Jika sebelumnya sudah ditambahkan, boleh dihapus.
+
+## 2b. Client web hanya ke server lokal (bukan CreativePS)
+
+Build `client.wasm` aslinya dikompilasi untuk server publik **CreativePS** (`ws.creativeps.eu`, `play.creativeps.eu`, `shop.creativeps.eu`). Tanpa perbaikan, browser langsung tersambung ke server CreativePS yang live (ribuan player online), walaupun GrowServer lokal sedang berjalan. Penyebab lamanya: `Module.websocket.url` di `GameInterstitial.js` ditimpa oleh `var Module = {...}` di `RTLoader.js`, sehingga override tidak pernah aktif.
+
+Sekarang ada tiga lapis pengaman:
+
+1. **`creativegrowtopia_web/WebLoaderData/LocalServer.js`** (dimuat paling awal oleh `index.html`) menentukan endpoint WebSocket game = origin halaman (`wss://<host halaman>/`, atau `ws://` pada http://localhost) dan membelokkan setiap WebSocket / fetch / XHR / `window.open` yang mengarah ke `*.creativeps.eu` ke origin halaman.
+2. **`RTLoader.js`** meneruskan endpoint itu ke Emscripten sebagai `Module.websocket.url`, jadi seluruh trafik ENet masuk ke Caddy (atau `serve-web.ts`) lalu ke bridge WebSocket <-> UDP `127.0.0.1:17012` -> GrowServer.
+3. **`scripts/patch-client-local.mjs`** mengganti semua string CreativePS di dalam `client.wasm` (panjang byte sama, jadi WASM tetap valid):
+
+| Sebelum | Sesudah |
+|---|---|
+| `ws.creativeps.eu` | `server.localhost` (`*.localhost` selalu = 127.0.0.1, tanpa file hosts) |
+| `http://shop.creativeps.eu` | `https://localhost/player/` |
+| `play.creativeps.eu`, `shop.creativeps.eu` (teks UI) | `GrowServer (local)` |
+| `CreativePS` (teks UI) | `GrowServer` |
+
+`START_WEB.sh` / `START_WEB.bat` menjalankan patcher ini otomatis setiap kali (idempoten). Jika `client.wasm` diganti dengan build baru, jalankan manual:
+
+```bash
+node scripts/patch-client-local.mjs           # atau: bun scripts/patch-client-local.mjs
+node scripts/patch-client-local.mjs --check   # gagal (exit 1) jika masih ada "creativeps"
+```
+
+Verifikasi di browser: buka DevTools -> Console, harus muncul `[LocalServer] Game WebSocket endpoint: wss://<host lokal>/`, dan di tab Network -> WS tidak ada koneksi ke `creativeps.eu`. Untuk menguji bridge lain, tambahkan `?ws=wss://host:port/` pada URL halaman.
+
+Logo pada layar loading sekarang memakai `creativegrowtopia_web/WebLoaderData/game_title.png` (dikonversi dari `growtopia/interface/large/game_title.rttex`), menggantikan `logo.png` (logo Creative Growtopia).
+
 ## 3. Menjalankan GrowServer
 
 **Windows** — klik dua kali:
@@ -176,13 +206,13 @@ Bridge otomatis ikut berjalan saat `bun run start:local` atau `bun run start`. K
 
 Detail protokol yang diimplementasikan bridge (dipetakan dari `client.js`):
 
-1. Client membuka WebSocket `wss://<host>:<port>/` dengan nilai `server|`/`port|` dari `server_data.php`.
+1. Client membuka WebSocket ke `Module.websocket.url` = origin halaman (`wss://<host halaman>/`, diset oleh `LocalServer.js` + `RTLoader.js`). Caddy (`@websocket`) atau `serve-web.ts` meneruskannya ke bridge.
 2. Pesan pertama adalah handshake relay 10 byte: `FF FF FF FF "port" <sport BE16>`.
 3. Bridge membalas `FF FF FF FF "port" <newport BE16>`; client mengadopsi `<newport>` sebagai port ENet tujuan.
 4. Setelah itu setiap pesan biner WebSocket = tepat satu datagram ENet UDP, diteruskan dua arah tanpa diubah (ENet tetap utuh, termasuk enkripsi dan fragmentasi internal ENet).
 5. Satu WebSocket = satu peer ENet: tiap sesi punya socket UDP ephemeral sendiri di bridge, jadi balasan game server selalu kembali ke WebSocket yang benar.
 
-Karena desktop (UDP) dan browser (WSS) sama-sama memakai nilai `server|127.0.0.1` + `port|17091` dari discovery, satu respons server_data.php melayani keduanya: desktop konek ke UDP 17091, browser konek ke WSS 17091 (TCP) via Caddy.
+Desktop client memakai `server|127.0.0.1` + `port|17091` dari discovery (UDP 17091). Browser selalu memakai WebSocket ke origin halaman (TCP 443 via Caddy, atau port `serve-web.ts`), lalu bridge meneruskannya ke UDP 17091.
 
 ## 4. Menjalankan Web secara terpisah
 
@@ -200,13 +230,17 @@ START_WEB.bat
 
 Kedua skrip tidak menjalankan server web sendiri: mereka memeriksa DNS lokal, meminta `server_data.php` langsung dari GrowServer, lalu membuka `https://growtopia1.com/` yang dilayani Caddy (browser dibuka otomatis dengan `start` di Windows / `xdg-open` di Linux).
 
-Untuk static web server Bun terpisah (opsional, tanpa discovery GrowServer):
+Untuk web server Bun terpisah (opsional, tanpa Caddy dan tanpa file hosts) — GrowServer tetap harus berjalan:
 
 ```bash
 bun run scripts/serve-web.ts
 ```
 
-Server web ini mengirim header yang dibutuhkan client:
+Lalu buka `http://localhost:8080/`. Server web ini:
+
+- meneruskan WebSocket game ke bridge `ws://127.0.0.1:17012/` (ubah dengan `WS_BRIDGE_URL`),
+- mem-proxy `/growtopia/server_data.php` (17900), `/player/*`, `/login*`, `/register*`, `/dashboard*` (17901) dan `/growtopia/*` (17902) seperti Caddyfile.dev,
+- mengirim header yang dibutuhkan client:
 
 - `Cross-Origin-Opener-Policy: same-origin`
 - `Cross-Origin-Embedder-Policy: require-corp`

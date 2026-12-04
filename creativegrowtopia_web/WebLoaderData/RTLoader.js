@@ -95,6 +95,15 @@ var textNum = 0;
 
 
 var Module = {
+	// Route every ENet-over-WebSocket socket to the local GrowServer.
+	// The binary was built for CreativePS (ws.creativeps.eu); without this the
+	// Emscripten SOCKFS layer opens wss://<hardcoded host>:<port>/ directly.
+	// LocalServer.js (loaded by index.html before this file) resolves the URL to
+	// the page origin, which Caddy / serve-web.ts proxy to the WebSocket bridge.
+	websocket: {
+		url: (typeof LocalServer !== 'undefined' && LocalServer.websocketUrl) ||
+			((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/')
+	},
 	downloadDataPackage: DownloadGameData,
     setStatus: function(text) {
 		if (GameStartup.Ready || GameStartup.Failed || !text)

@@ -41,6 +41,24 @@ except Exception:
   fi
 }
 
+# client.wasm dibangun untuk server CreativePS (ws.creativeps.eu). Pastikan
+# semua endpoint CreativePS sudah diganti ke localhost sebelum client dibuka.
+echo "[CHECK] Memeriksa client.wasm (tidak boleh mengarah ke CreativePS)..."
+JS_RUNTIME=""
+if command -v bun >/dev/null 2>&1; then JS_RUNTIME="bun"
+elif command -v node >/dev/null 2>&1; then JS_RUNTIME="node"
+fi
+if [ -n "$JS_RUNTIME" ]; then
+  if ! "$JS_RUNTIME" scripts/patch-client-local.mjs; then
+    echo "[ERROR] Gagal mem-patch client.wasm ke server lokal."
+    exit 1
+  fi
+elif grep -qi "creativeps" creativegrowtopia_web/client.wasm; then
+  echo "[ERROR] client.wasm masih mengarah ke CreativePS dan Bun/Node tidak ditemukan."
+  echo "Jalankan: bun scripts/patch-client-local.mjs"
+  exit 1
+fi
+
 echo "[CHECK] Memeriksa DNS lokal..."
 bad=0
 for name in growtopia1.com www.growtopia1.com growtopia2.com www.growtopia2.com login.growserver.test cdn.growserver.test; do

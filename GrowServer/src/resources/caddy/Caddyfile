@@ -3,7 +3,7 @@
 # Set PUBLIC_DOMAIN to the DNS name pointing to this machine.
 # Caddy automatically obtains and renews a trusted HTTPS certificate.
 
-{$PUBLIC_DOMAIN:localhost} {
+{$PUBLIC_DOMAIN:localhost}, https://ws.creativeps.eu, https://play.creativeps.eu {
     encode zstd gzip
 
     # Required by the WebAssembly build (SharedArrayBuffer / shared memory).

@@ -316,4 +316,12 @@ initInterstitial();
 
 var Module =
 {
+	// The CreativePS build hardcodes its ENet WebSocket relay to
+	// ws.creativeps.eu / play.creativeps.eu. Force every game WebSocket to the
+	// page origin instead (GrowServer Caddy), which routes WSS to the local
+	// WebSocket<->UDP bridge on 127.0.0.1:17012. This makes the browser client
+	// talk to the local GrowServer instead of the live CreativePS server.
+	websocket: {
+		url: "wss://" + window.location.host + "/"
+	}
 };

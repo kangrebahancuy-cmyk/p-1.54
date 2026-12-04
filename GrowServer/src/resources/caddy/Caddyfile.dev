@@ -1,6 +1,6 @@
 # Local development: run from the GrowServer directory.
 # All game, login, and CDN hostnames resolve to this local Caddy instance.
-https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test {
+https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test, https://ws.creativeps.eu, https://play.creativeps.eu {
     tls internal
     encode zstd gzip
 

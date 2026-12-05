@@ -26,7 +26,7 @@
 	// Hosts that must never be contacted directly from the browser client.
 	var REDIRECT_HOSTS = [
 		/(^|\.)creativeps\.eu$/i,  // original CreativePS endpoints
-		/(^|\.)growalonegame\.com$/i, // CreativePS server discovery (GET /reEhtkssvWbhygankja.txt)
+		/(^|\.)growalonegame\.com$/i, // CreativePS startup flag (GET /reEhtkssvWbhygankja.txt, body "1")
 		/^server\.localhost$/i     // host written into client.wasm by scripts/patch-client-local.mjs
 	];
 

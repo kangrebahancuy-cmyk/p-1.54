@@ -38,7 +38,7 @@ function RefreshPlayerTributeData(player: Player): void {
  * Everything that drives that UI (backpack, gems, GrowID state, world menu)
  * is sent here, in the order the official server uses.
  */
-function EnterGame(player: Player): void {
+async function EnterGame(player: Player): Promise<void> {
   player.variants.sendOnConsoleMessage(`Welcome back, ${player.formattedName}. There are \`w${serverManager.getTotalPlayersCount()}\`\` players online.`);
   player.sendInventory();
   player.variants.sendOnSetBux(player.gems, true);
@@ -46,14 +46,29 @@ function EnterGame(player: Player): void {
   // the GDPR override is also sent when the UI is (re)built
   player.variants.sendOnOverrideGdprFromServer(Math.max(18, player.auth.metadata.playerAge || 18));
   // tells the client which GrowID it is logged in with; without it the client
-  // stays in guest mode (chat disabled, empty profile)
-  player.variants.sendSetHasGrowID(true, player.tankIDName, player.auth.metadata.tankIDPass || player.auth.transferSession?.sessionToken || "");
+  // stays in guest mode (chat disabled, empty profile). Guests have no GrowID
+  // and get the "Get GrowID" prompt instead.
+  player.variants.sendSetHasGrowID(player.tankIDName.length > 0, player.tankIDName, player.auth.metadata.tankIDPass || player.auth.transferSession?.sessionToken || "");
   player.variants.sendOnTodaysDate();
   player.variants.sendOnRequestHoustonPricing();
   player.variants.sendGazette(player.homeWorld, player.playerId, player.lastVisitedWorlds);
   player.variants.sendPingRequest();
   player.variants.sendOnSetFeatureEnableFlags();
   player.addStateStatus(PlayerStateFlags.IN_GAME);
+
+  // ReGrowtopia web builds report a negative game_version (e.g. -4.46) to
+  // mark their modified client. They do not open the world select menu on
+  // their own after enter_game — the server drops them straight into their
+  // home (or START) world.
+  if (player.auth.metadata.gameVersion.trim().startsWith("-") && !player.world) {
+    const target = (player.homeWorld ?? "START").toUpperCase();
+    try {
+      await player.enterWorld(target);
+    } catch (err) {
+      logger.error({ err, world: target, player: player.tankIDName }, "failed to auto-enter world for legacy web client");
+      player.variants.sendOnFailedToEnterWorld();
+    }
+  }
 }
 
 async function JoinRequest(player: Player, action: TextParser): Promise<void> {

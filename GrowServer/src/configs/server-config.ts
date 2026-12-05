@@ -4,6 +4,17 @@ import { constants } from "fs";
 import { join, dirname } from "path";
 import { logger } from "../utils/logger";
 
+/**
+ * UDP port of the ENet listener used by the CreativeGrowtopia browser client.
+ *
+ * The web client always sends Growtopia's "new packet" ENet framing (`type2|1`),
+ * whose 6 byte prefix carries `random ^ 2053`. 2053 is CreativePS's WSS port and
+ * stays the same whatever port server_data.php returns, and the ENet host drops every non-CONNECT packet
+ * whose prefix does not match the port it is bound to. So the bridge has to talk
+ * to an ENet host that is literally bound to UDP 2053.
+ */
+export const WEB_CLIENT_ENET_PORT = 2053;
+
 export interface ServerConfig {
   server?:
     | {
@@ -25,7 +36,11 @@ export interface ServerConfig {
     bridge_port?: number | undefined;
     /** UDP host of the ENet game server the bridge forwards to. */
     game_host?: string | undefined;
-    /** UDP port of the ENet game server the bridge forwards to (defaults to first game port). */
+    /**
+     * UDP port of the ENet game server the bridge forwards to. Defaults to 2053,
+     * a dedicated listener started automatically for browser clients (the web
+     * client's ENet framing is tied to port 2053, see WEB_CLIENT_ENET_PORT).
+     */
     game_port?: number | undefined;
     /** Port advertised to web clients in the relay handshake (defaults to first game port). */
     advertise_port?: number | undefined;
@@ -104,8 +119,10 @@ const DEFAULT_TOML_CONTENT = `# GrowServer Configuration File
   # UDP host of the ENet game server (default: 127.0.0.1).
   # game_host = "127.0.0.1"
 
-  # UDP port of the ENet game server (default: first entry of game.server_ports).
-  # game_port = 17091
+  # UDP port of the ENet listener the bridge forwards to (default: 2053).
+  # The browser client's ENet packets are tied to port 2053 (hard-coded in
+  # client.wasm), so GrowServer starts an extra game listener on UDP 2053 for it.
+  # game_port = 2053
 
   # Port reported to the browser in the relay handshake (default: first entry of game.server_ports).
   # advertise_port = 17091
@@ -291,7 +308,7 @@ export function getWebBridgeConfig(): WebBridgeConfig {
     listenHost: "127.0.0.1",
     listenPort: web.bridge_port ?? 17012,
     gameHost: web.game_host,
-    gamePort: web.game_port ?? firstGamePort,
+    gamePort: web.game_port ?? WEB_CLIENT_ENET_PORT,
     advertisePort: web.advertise_port ?? firstGamePort,
     idleTimeoutMs: web.idle_timeout_ms ?? 300000,
   };

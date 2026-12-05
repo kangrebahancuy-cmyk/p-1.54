@@ -44,7 +44,7 @@ export class ServerManager extends EventEmitter {
   }
 
   /** Add and start a new GameServer instance with a unique serverLabel */
-  public addServer(port: number, serverLabel?: string, maxPlayers = 1024): GameServer {
+  public addServer(port: number, serverLabel?: string, maxPlayers = 1024, channelLimit = 2): GameServer {
     const label = serverLabel ?? `server-${port}`;
 
     if (this.servers.has(label)) {
@@ -52,7 +52,7 @@ export class ServerManager extends EventEmitter {
       return this.servers.get(label)!;
     }
 
-    const server = new GameServer(port, label, maxPlayers);
+    const server = new GameServer(port, label, maxPlayers, channelLimit);
     this.servers.set(label, server);
 
     this.bindServerEvents(server);

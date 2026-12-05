@@ -13,8 +13,10 @@
 //       then goes to the page origin (GrowServer Caddy, or scripts/serve-web.ts),
 //       which forwards it to the WebSocket <-> UDP bridge (127.0.0.1:17012).
 //    2. Wraps WebSocket, fetch, XMLHttpRequest and window.open so any URL that
-//       still points at *.creativeps.eu (or the patched binary host
-//       server.localhost) is rewritten to the page origin.
+//       still points at *.creativeps.eu, growalonegame.com (the CreativePS
+//       discovery file /reEhtkssvWbhygankja.txt, obfuscated in client.wasm) or
+//       the patched binary host server.localhost is rewritten to the page
+//       origin. GrowServer answers that discovery file with the local address.
 //
 //  Optional override for testing: add ?ws=wss://host:port/ to the page URL.
 //
@@ -24,6 +26,7 @@
 	// Hosts that must never be contacted directly from the browser client.
 	var REDIRECT_HOSTS = [
 		/(^|\.)creativeps\.eu$/i,  // original CreativePS endpoints
+		/(^|\.)growalonegame\.com$/i, // CreativePS server discovery (GET /reEhtkssvWbhygankja.txt)
 		/^server\.localhost$/i     // host written into client.wasm by scripts/patch-client-local.mjs
 	];
 

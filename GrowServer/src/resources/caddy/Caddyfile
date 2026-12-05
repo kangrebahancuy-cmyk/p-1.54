@@ -18,6 +18,13 @@
         reverse_proxy 127.0.0.1:17900
     }
 
+    # Server discovery file of the CreativeGrowtopia web client. The binary asks
+    # https://growalonegame.com/reEhtkssvWbhygankja.txt (CreativePS); LocalServer.js
+    # rewrites it to this origin so GrowServer answers with the local address.
+    handle /reEhtkssvWbhygankja.txt {
+        reverse_proxy 127.0.0.1:17900
+    }
+
     # GrowID login/register and webview endpoints.
     handle /player/* {
         reverse_proxy 127.0.0.1:17901

@@ -1,7 +1,8 @@
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { existsSync, statSync } from "node:fs";
 
-const ROOT = resolve(import.meta.dir, "..", "creativegrowtopia_web");
+// WEB_ROOT lets you serve another client folder (e.g. a test build with its own assets.data).
+const ROOT = resolve(process.env.WEB_ROOT || join(import.meta.dir, "..", "creativegrowtopia_web"));
 const HOST = process.env.WEB_HOST || "127.0.0.1";
 const PORT = Number(process.env.WEB_PORT || 8080);
 
@@ -13,6 +14,7 @@ const GROWSERVER_HOST = process.env.GROWSERVER_HOST || "127.0.0.1";
 const BRIDGE_URL = process.env.WS_BRIDGE_URL || `ws://${GROWSERVER_HOST}:${process.env.WS_BRIDGE_PORT || 17012}/`;
 const PROXY_ROUTES: Array<{ match: (path: string) => boolean; port: number }> = [
   { match: (p) => p === "/growtopia/server_data.php", port: 17900 },
+  { match: (p) => p === "/reEhtkssvWbhygankja.txt", port: 17900 }, // web client discovery (see LocalServer.js)
   { match: (p) => p.startsWith("/player/"), port: 17901 },
   { match: (p) => p.startsWith("/login"), port: 17901 },
   { match: (p) => p.startsWith("/register"), port: 17901 },

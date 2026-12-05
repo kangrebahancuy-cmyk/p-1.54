@@ -193,14 +193,14 @@ Caddy (terminates WSS, route @websocket)
 WebSocket <-> UDP ENet Bridge (GrowServer/src/services/websocket-bridge.ts)
    |  ENet datagram UDP 1:1 per pesan WebSocket
    v
-GrowServer ENet/UDP 127.0.0.1:17091
+GrowServer ENet/UDP 127.0.0.1:2053 (listener khusus client web, "web-2053")
 ```
 
 Bridge otomatis ikut berjalan saat `bun run start:local` atau `bun run start`. Konfigurasi di `GrowServer/configs/server.toml` bagian `[web]` (contoh lengkap di `GrowServer/server.toml.example`):
 
 - `enabled` (default `true`) — aktif/nonaktifkan bridge.
 - `bridge_port` (default `17012`) — TCP port tempat bridge mendengarkan; route `@websocket` di Caddyfile mengarah ke sini.
-- `game_host` / `game_port` — tujuan UDP internal (default `127.0.0.1` dan port pertama `game.server_ports`).
+- `game_host` / `game_port` — tujuan UDP internal (default `127.0.0.1` dan **`2053`**). GrowServer otomatis membuka listener game tambahan di UDP 2053 (lihat catatan protokol di bawah).
 - `advertise_port` — port yang dilaporkan ke client web pada relay handshake (default port pertama `game.server_ports`).
 - `idle_timeout_ms` (default `300000`) — sesi di-drop jika tidak ada trafik selama ini.
 
@@ -212,7 +212,21 @@ Detail protokol yang diimplementasikan bridge (dipetakan dari `client.js`):
 4. Setelah itu setiap pesan biner WebSocket = tepat satu datagram ENet UDP, diteruskan dua arah tanpa diubah (ENet tetap utuh, termasuk enkripsi dan fragmentasi internal ENet).
 5. Satu WebSocket = satu peer ENet: tiap sesi punya socket UDP ephemeral sendiri di bridge, jadi balasan game server selalu kembali ke WebSocket yang benar.
 
-Desktop client memakai `server|127.0.0.1` + `port|17091` dari discovery (UDP 17091). Browser selalu memakai WebSocket ke origin halaman (TCP 443 via Caddy, atau port `serve-web.ts`), lalu bridge meneruskannya ke UDP 17091.
+Desktop client memakai `server|127.0.0.1` + `port|17091` dari discovery (UDP 17091). Browser selalu memakai WebSocket ke origin halaman (TCP 443 via Caddy, atau port `serve-web.ts`), lalu bridge meneruskannya ke UDP 2053.
+
+### Catatan protokol client web CreativeGrowtopia (hasil test lokal)
+
+Semua ini sudah ditangani GrowServer, dicatat di sini untuk debugging:
+
+1. **Startup flag**: sebelum `server_data.php`, client mengambil `https://growalonegame.com/reEhtkssvWbhygankja.txt` dan hanya lanjut jika isinya `1`. `LocalServer.js` mengarahkan request ini ke origin halaman, lalu GrowServer menjawab `1`.
+2. **server_data untuk browser** (User-Agent `Mozilla/...`) memakai format lama tanpa `loginurl`, dengan `type2|1` dan `meta|localhost`. Nilai `server|` harus persis `ws.creativeps.eu`, karena client menolak nama lain (misalnya `server.localhost` tidak pernah membuka socket). Nama ini hanya label: WebSocket tetap ke origin halaman, browser tidak pernah menghubungi host tersebut. Bisa diganti lewat env `GROWSERVER_WEB_SERVER_HOST`.
+3. **`type2|1`** membuat client memakai framing ENet "new packet" (prefix 6 byte + CRC32 + kompresi range coder). Dengan `type2|0` paket CONNECT diabaikan server.
+4. **Routing header** `BF D4 12 8C CD 67 AF 69 <port LE16>` (paket pertama tiap sesi, untuk proxy CreativePS) dibuang oleh bridge.
+5. **Port 2053**: prefix new-packet berisi `acak ^ 2053`, berapa pun port di server_data. ENet host GrowServer membuang paket yang prefix-nya tidak cocok dengan port bind-nya, jadi bridge harus ke host yang bind di UDP 2053.
+6. **3 channel ENet**: client meminta 3 channel dan mengirim login di channel 2, jadi listener web dibuat dengan channel limit 3.
+7. **XOR payload**: semua paket client → server di-XOR dengan key 17 byte `-_-.PAWG69420.-_-` (lihat `GrowServer/src/game/network/web-client-payload.ts`). Paket server → client tetap plaintext.
+
+**Status saat ini:** koneksi sampai ke GrowServer berhasil, dan teks login client diterima server. Login itu masih format lama (protocol 71: `requestedName|...`, `game_version|-4.46`, tanpa `ltoken`), sedangkan GrowServer hanya mendukung login modern (`ltoken`). Karena itu layar client berhenti di "Logging on...". Agar bisa masuk world, perlu handler login legacy plus penyesuaian format paket world/items untuk client versi ini.
 
 ## 4. Menjalankan Web secara terpisah
 
@@ -296,6 +310,7 @@ Jika client engine input belum tersedia dengan nama universal, builder memerluka
 - TCP 443: HTTPS Caddy local.
 - TCP 80: HTTP/HTTPS certificate handling jika digunakan Caddy.
 - UDP 17091: game server default; cek `GrowServer/configs/server.toml` untuk port aktual.
+- UDP 2053: listener game khusus client web (tujuan bridge); hanya dipakai lokal oleh bridge.
 - TCP 17012: WebSocket <-> UDP ENet bridge untuk client web; route `@websocket` Caddy mem-proxy WSS ke port ini.
 - TCP 8080: static web server terpisah dari `serve-web.ts` (opsional).
 

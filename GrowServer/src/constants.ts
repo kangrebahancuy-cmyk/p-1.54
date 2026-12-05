@@ -18,6 +18,14 @@ export const HTTPS = {
    */
   USER_AGENT_PREFIX: "UbiServices_SDK",
   USER_AGENTS: ["UbiServices_SDK_2022.Release.9_PC64_ansi_static", "UbiServices_SDK_2022.Release.9_ANDROID64_static"],
+  /**
+   * Startup flag requested by the CreativeGrowtopia web client before server
+   * discovery. client.wasm (obfuscated) fetches
+   * https://growalonegame.com/reEhtkssvWbhygankja.txt from the CreativePS host
+   * and only starts when the body is "1". WebLoaderData/LocalServer.js rewrites
+   * the URL to the page origin; Caddy / serve-web.ts route it here.
+   */
+  WEB_CLIENT_STARTUP_FLAG_PATH: "/reEhtkssvWbhygankja.txt",
 };
 
 // Login server (we i just did is redirect and let growtopia handle the validation)

@@ -15,6 +15,7 @@ import { GameUpdatePacket } from "../packets/game-packet";
 import { PlayerDB, SessionDB } from "../../database/services";
 import { GameMessageMap } from "../network/game-message-handler";
 import { handleTankPacket } from "../network/tank-handler";
+import { decodeWebClientPayload } from "../network/web-client-payload";
 
 export interface GameServerEvents {
   "server:started": (data: { port: number; serverLabel: string }) => void;
@@ -40,10 +41,12 @@ export class GameServer extends EventEmitter {
     public port: number,
     serverLabel?: string,
     public maxPlayers = 1000,
+    /** ENet channel limit. The CreativeGrowtopia web client opens 3 channels. */
+    channelLimit = 2,
   ) {
     super();
     this.serverLabel = serverLabel ?? `server-${this.port}`;
-    this.host = new NodeENetServer("0.0.0.0", this.port, 1024, 2);
+    this.host = new NodeENetServer("0.0.0.0", this.port, 1024, channelLimit);
   }
 
   /** Get players connected to this game server instance from central ServerManager */
@@ -90,7 +93,7 @@ export class GameServer extends EventEmitter {
 
       logger.info({ id: player.id, port: this.port, serverLabel: this.serverLabel, playerCount: this.playerCount }, "peer connected");
 
-      const helloPayload = new Uint8Array([1, 0, 0, 0, 0]);
+      const helloPayload = new Uint8Array([1, 0, 0, 0]);
       const helloPacket = new Packet(helloPayload, PacketKind.Reliable);
       player.send(helloPacket);
       player.addStateStatus(PlayerStateFlags.LOGIN_REQUEST);
@@ -115,7 +118,8 @@ export class GameServer extends EventEmitter {
 
   public onReceive(): void {
     this.host.emitter.on("receive", async (peer: Peer, packet: Packet, channelID: number) => {
-      const data = packet.data();
+      // the CreativeGrowtopia web client XOR-obfuscates what it sends
+      const data = decodeWebClientPayload(packet.data());
       const globalID = `${this.serverLabel}:${peer.id}`;
       const player = serverManager.getPlayerByID(globalID);
       if (!player) return;

@@ -6,7 +6,7 @@ import { logger } from "../utils/logger";
 import { serverManager } from "../game/server/server-manager";
 import { getServerAddress, getWebBridgeAdvertisePort } from "../configs/server-config";
 
-function createLoginText(): string {
+function createLoginText(webClient = false): string {
   const optimalServer = serverManager.getOptimalServer("least_connections");
   const selectedPort = optimalServer ? optimalServer.port.toString() : "17091";
 
@@ -17,8 +17,33 @@ function createLoginText(): string {
   // the ENet host listens on UDP of the same port).
   const advertisePort = getWebBridgeAdvertisePort() ?? selectedPort;
 
+  // The web client refuses to connect unless server| is exactly
+  // "ws.creativeps.eu" (tested: "server.localhost" and others never open a
+  // socket). It is only a label: LocalServer.js points the WebSocket at the
+  // page origin and the browser never contacts that host. The transport then
+  // goes page origin -> serve-web/Caddy -> bridge (17012) -> UDP 2053.
+  const serverHost = webClient ? (process.env.GROWSERVER_WEB_SERVER_HOST || "ws.creativeps.eu") : getServerAddress();
+
   const text = new TextParser();
-  text.add("server", getServerAddress());
+  if (webClient) {
+    // Same layout the CreativeGrowtopia client got from CreativePS (verified
+    // against the gt-localhost reference). type2|1 is required: it switches the
+    // client to Growtopia's "new packet" ENet framing, which GrowServer's ENet
+    // host speaks; with type2|0 the client's CONNECT is silently ignored.
+    text.add("server", serverHost);
+    text.add("port", advertisePort);
+    text.add("type", "1");
+    text.add("#maint", "Maintenance");
+    text.add("beta_server", serverHost);
+    text.add("beta_port", advertisePort);
+    text.add("beta_type", "1");
+    text.add("type2", "1");
+    text.add("meta", "localhost");
+    return text.toString() + "\nRTENDMARKERBS1001\n";
+  }
+
+  // Desktop clients: unchanged response.
+  text.add("server", serverHost);
   text.add("port", advertisePort);
   text.add("loginurl", HTTPS.LOGIN_URL);
 
@@ -44,7 +69,13 @@ export async function createHonoServer(): Promise<void> {
     const version = typeof body["version"] === "string" ? body["version"] : "";
     const platform = typeof body["platform"] === "string" ? body["platform"] : "";
 
-    const isValidUserAgent = userAgent.startsWith(HTTPS.USER_AGENT_PREFIX) || HTTPS.USER_AGENTS.includes(userAgent);
+    const isGameClientUserAgent = userAgent.startsWith(HTTPS.USER_AGENT_PREFIX) || HTTPS.USER_AGENTS.includes(userAgent);
+    // The CreativeGrowtopia web client runs in a browser, which cannot override
+    // the User-Agent header (it sends e.g. protocol=42424242&platform=9 with a
+    // normal "Mozilla/5.0 ..." agent). Accept browser agents too; the body
+    // fields are still required.
+    const isWebClientUserAgent = userAgent.startsWith("Mozilla/");
+    const isValidUserAgent = isGameClientUserAgent || isWebClientUserAgent;
     if (!isValidUserAgent || !protocol || !version || !platform) {
       logger.warn(
         { userAgent, protocol, version, platform },
@@ -53,10 +84,19 @@ export async function createHonoServer(): Promise<void> {
       return c.text("forbidden", 403);
     }
 
-    const loginText = createLoginText();
+    const loginText = createLoginText(isWebClientUserAgent && !isGameClientUserAgent);
     logger.info({ loginText }, "server data response generated");
 
     return c.text(loginText);
+  });
+
+  // CreativeGrowtopia web client startup flag. Before it asks for
+  // server_data.php the client downloads this file (originally from the
+  // CreativePS host growalonegame.com) and only continues when the body is "1";
+  // any other text is shown on screen as a message and startup stops.
+  app.all(HTTPS.WEB_CLIENT_STARTUP_FLAG_PATH, (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.text("1\n");
   });
 
   Bun.serve({

@@ -83,5 +83,5 @@ const stream = pretty({
   },
 });
 
-export const logger = pino(stream);
+export const logger = pino({ level: process.env.LOG_LEVEL || "info" }, stream);
 

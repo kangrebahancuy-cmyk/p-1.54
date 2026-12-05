@@ -211,7 +211,7 @@ export class GameServer extends EventEmitter {
     player.loadFromRecord(record);
     // guests get the "Get GrowID" prompt instead of a stored credential
     player.variants.sendSetHasGrowID(false, "", "");
-    player.variants.sendOnConsoleMessage(`\`2Logged in as \`#guest\`2 (\`w${guestName}\`2). Register a GrowID on the website to keep your progress!\`\`);
+    player.variants.sendOnConsoleMessage(`\`2Logged in as \`#guest\`2 (\`w${guestName}\`2). Register a GrowID on the website to keep your progress!\`\``);
 
     player.removeStateStatus(PlayerStateFlags.LOGIN_REQUEST);
     player.addStateStatus(PlayerStateFlags.ENTERING_GAME);

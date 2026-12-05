@@ -282,7 +282,7 @@ var PerformanceDiagnostics = {
 			'\nData cache: ' + (Module.dataCacheState || 'standard') +
 			'\nExtensions: ' + (Module.ios15ExtensionsProbe ? 'all' : Module.ios15SelectiveExtensions ? 'VAO only (' + (Module.ios15VAOEnabled ? 'ready' : 'unavailable') + ')' : 'off or platform default') +
 			(this.CompareResult ? '\n' + this.CompareResult : '') + this.Stages + WebGLCallDiagnostics.Snapshot(frames);
-		}
+	}
 };
 Module['performanceDiagnostics'] = PerformanceDiagnostics.Enabled;
 if (PerformanceDiagnostics.Enabled && PerformanceDiagnostics.CompareEnabled)

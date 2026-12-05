@@ -4,6 +4,7 @@ Repository ini menjalankan dua bagian secara lokal di **Windows dan Linux (juga 
 
 - **GrowServer**: game server, login/API, CDN dan (melalui Caddy) HTTPS reverse proxy.
 - **CreativeGrowtopia Web**: browser client dari folder `creativegrowtopia_web/`.
+- **GrowServer Web**: browser client alternatif dari folder `growserver_web/` — alur dan lapisan pengaman sama persis dengan CreativeGrowtopia Web, tetapi seluruh branding/isi-nya mengarah ke GrowServer (lihat bagian 4b).
 
 Client memakai nama file universal:
 
@@ -55,7 +56,7 @@ curl -fsSL https://bun.sh/install | bash
 
 ## 1. Persiapan pertama kali
 
-Buka terminal di folder repository (folder yang berisi `GrowServer`, `creativegrowtopia_web`, `growtopia`, dan `scripts`). Perintahnya identik di Windows dan Linux:
+Buka terminal di folder repository (folder yang berisi `GrowServer`, `creativegrowtopia_web`, `growserver_web`, `growtopia`, dan `scripts`). Perintahnya identik di Windows dan Linux:
 
 ```bash
 cd GrowServer
@@ -230,10 +231,10 @@ Semua ini sudah ditangani GrowServer, dicatat di sini untuk debugging:
 
 ## 3c. Pengalihan trafik client ke server lokal
 
-Build client ini menyematkan host pihak ketiga di dalam mesinnya (`client.wasm`), sehingga tanpa penanganan browser client akan menyambung ke server publik tersebut. Semua trafik kini dialihkan ke asal halaman (Caddy GrowServer lokal) melalui dua lapis di `creativegrowtopia_web/WebLoaderData/`:
+Build client ini menyematkan host pihak ketiga di dalam mesinnya (`client.wasm`), sehingga tanpa penanganan browser client akan menyambung ke server publik tersebut. Semua trafik kini dialihkan ke asal halaman (Caddy GrowServer lokal) melalui dua lapis di `creativegrowtopia_web/WebLoaderData/` (lapisan ketiga ada di `scripts/patch-client-local.mjs`, lihat bagian 2b):
 
-- `GameInterstitial.js` — menimpa `Module.websocket` (lapisan SOCKFS Emscripten) agar setiap socket game diarahkan ke `wss://<asal-halaman>/`, serta menulis-ulang URL WebSocket/XHR yang masih menuju host tersemat (pola domain ada di konstanta `EMBEDDED_HOST` pada berkas itu) sebelum meninggalkan halaman.
-- `RTLoader.js` — menggabungkan objek `Module` yang sudah ada dengan `Object.assign` (bukan menimpanya), agar konfigurasi websocket dari `GameInterstitial.js` tidak hilang saat runtime dimuat.
+- `LocalServer.js` — dimuat paling awal oleh `index.html`; menentukan endpoint WebSocket game (origin halaman) dan membelokkan setiap WebSocket / fetch / XHR / `window.open` yang masih menuju host tersemat (`*.creativeps.eu`, `growalonegame.com`, `server.localhost`) ke asal halaman.
+- `RTLoader.js` — meneruskan endpoint dari `LocalServer.websocketUrl` ke Emscripten sebagai `Module.websocket.url`, sehingga setiap socket game dari lapisan SOCKFS Emscripten diarahkan ke `wss://<asal-halaman>/`.
 
 Discovery `/growtopia/server_data.php` menerima User-Agent browser karena client web (Emscripten) tidak dapat mengatur header tersebut; respons `server|`/`port|` lokal selalu dipakai. Tidak perlu menambahkan host tersemat ke file hosts.
 
@@ -297,6 +298,26 @@ export WEB_PORT=8080
 bun run scripts/serve-web.ts
 ```
 
+## 4b. Website client GrowServer (growserver_web/)
+
+Folder `growserver_web/` adalah browser client untuk menjalankan GrowServer — dibuat berdasarkan struktur `example-creative-web/`, bekerja sama persis seperti `creativegrowtopia_web/` (alur loading `LocalServer.js` -> `GameInterstitial.js` -> `RTLoader.js`, lapisan pengaman, format `client.js`/`client.wasm`/`assets.data`), tetapi seluruh isinya mengarah ke GrowServer: judul "GrowServer Web Client", tombol "Start GrowServer!", `appName` = `GrowServer`, tanpa endpoint CreativePS/ReGrowtopia.
+
+Hanya file sumber (HTML + loader JS) yang di-commit; file engine dibangun dengan satu perintah dari root repository:
+
+```bash
+node scripts/build-growserver-web.mjs      # atau: bun scripts/build-growserver-web.mjs
+```
+
+Script ini menyalin engine dari `creativegrowtopia_web/`, mengemas `assets.data` dari `growtopia/` (via `build-data.mjs` dengan `GROWSERVER_CLIENT_DIR=growserver_web`), menyalin logo `game_title.png`, lalu mem-patch `client.wasm` agar tidak mengarah ke CreativePS (`patch-client-local.mjs` dengan `GROWSERVER_CLIENT_DIR=growserver_web`).
+
+Menjalankannya (GrowServer harus tetap berjalan):
+
+```bash
+WEB_ROOT=growserver_web bun run scripts/serve-web.ts
+```
+
+Lalu buka `http://localhost:8080/` (Windows: `set WEB_ROOT=growserver_web`). Untuk penyajian lewat Caddy, ganti root web di `GrowServer/configs/caddy/Caddyfile.dev` menjadi `growserver_web`. Detail lengkap: `growserver_web/README.md`.
+
 ## 5. Build ulang assets.data
 
 Dari root repository (sama di semua OS):
@@ -306,7 +327,7 @@ node ./scripts/build-data.mjs --check-only
 node ./scripts/build-data.mjs --force
 ```
 
-Builder membaca semua file di `growtopia/` secara rekursif dan mengecualikan `server_data.php`. Output ditulis ke `creativegrowtopia_web/` sebagai `client.js`, `client.wasm`, dan `assets.data`.
+Builder membaca semua file di `growtopia/` secara rekursif dan mengecualikan `server_data.php`. Output ditulis ke `creativegrowtopia_web/` sebagai `client.js`, `client.wasm`, dan `assets.data`. Untuk mengarahkan output ke `growserver_web/`, set `GROWSERVER_CLIENT_DIR=growserver_web` (atau cukup jalankan `scripts/build-growserver-web.mjs`).
 
 Jika client engine input belum tersedia dengan nama universal, builder memerlukan tepat satu file `ReGrowtopia-*.js` dan file WASM pasangannya sebagai sumber migrasi. Jangan mencampur file JS dan WASM dari build berbeda.
 
@@ -316,13 +337,13 @@ Jika client engine input belum tersedia dengan nama universal, builder memerluka
 |---|---|
 | `bun is not recognized` / `bun: command not found` | Install Bun, tutup dan buka ulang terminal. Linux: `curl -fsSL https://bun.sh/install \| bash` lalu reload shell. |
 | Caddy tidak ditemukan | Jalankan `bun run setup --with-caddy` dari folder `GrowServer`, atau install Caddy. |
-| Linux: Caddy gagal bind port 443/80 | `sudo setcap 'cap_net_bind_service=+ep' "$(command -v caddy || echo GrowServer/.cache/bin/caddy)"` atau `sudo -E ./START_GROWSERVER.sh`. |
+| Linux: Caddy gagal bind port 443/80 | `sudo setcap 'cap_net_bind_service=+ep' "$(command -v caddy \|\| echo GrowServer/.cache/bin/caddy)"` atau `sudo -E ./START_GROWSERVER.sh`. |
 | Linux: `Permission denied` saat menjalankan `.sh` | `chmod +x START_GROWSERVER.sh START_WEB.sh`. |
 | Linux: `curl` / `getent` tidak ada | `sudo apt install curl` (atau sesuai distro); START_WEB.sh juga otomatis fallback ke `python3` untuk cek DNS. |
 | `Failed to start server. Is port 17900 in use?` / `required port(s) are not available` | Biasanya GrowServer lama masih berjalan (jendela lain, `START_GROWSERVER`, atau sisa `bun run dev` sebelumnya). Pesan error sekarang menyebut nama proses dan PID-nya. Windows: `netstat -ano \| findstr :17900` lalu `taskkill /PID <PID> /F` (atau `taskkill /IM bun.exe /F` untuk menutup semua Bun). Jika tidak ada proses tapi port tetap ditolak, port masuk rentang yang dicadangkan Hyper-V/WSL2/Docker (`netsh interface ipv4 show excludedportrange protocol=tcp`): jalankan terminal Administrator, `net stop winnat` lalu `net start winnat`. Port yang dipakai: TCP 17900, 17901, 17902, 17012. |
 | Browser menolak SharedArrayBuffer | Pastikan halaman dibuka melalui HTTPS Caddy atau localhost dan kedua header COOP/COEP ada di Network → Response Headers. |
 | Sertifikat lokal ditolak | Trust Caddy local root CA, lalu buka ulang browser. |
-| Client gagal mengambil `client.js`, `client.wasm`, atau `assets.data` | Pastikan ketiga file berada di `creativegrowtopia_web/` dan nama pada loader sama persis. |
+| Client gagal mengambil `client.js`, `client.wasm`, atau `assets.data` | Pastikan ketiga file berada di folder client (`creativegrowtopia_web/` atau `growserver_web/`) dan nama pada loader sama persis. Untuk `growserver_web/` jalankan dulu `node scripts/build-growserver-web.mjs`. |
 | Server game tidak bisa dihubungi | Periksa `GrowServer/configs/server.toml`, hosts file, Caddy, dan UDP port yang dikonfigurasi di `game.server_ports`. |
 | Data cache tidak ditemukan | Pastikan struktur folder `growtopia/` tetap dipertahankan dan CDN route GrowServer berjalan. |
 

@@ -94,6 +94,7 @@ var textNum = 0;
 //UnityLoader.SystemInfo.hasWasm = false;
 
 
+<<<<<<< Updated upstream
 var Module = {
 	// Route every ENet-over-WebSocket socket to the local GrowServer.
 	// The binary was built for CreativePS (ws.creativeps.eu); without this the
@@ -104,6 +105,12 @@ var Module = {
 		url: (typeof LocalServer !== 'undefined' && LocalServer.websocketUrl) ||
 			((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/')
 	},
+=======
+// Merge with an existing Module (GameInterstitial.js installs websocket
+// routing there) instead of replacing it: replacing the object would drop
+// Emscripten settings configured before this loader runs.
+var Module = Object.assign(typeof Module === "object" && Module ? Module : {}, {
+>>>>>>> Stashed changes
 	downloadDataPackage: DownloadGameData,
     setStatus: function(text) {
 		if (GameStartup.Ready || GameStartup.Failed || !text)
@@ -142,7 +149,7 @@ var Module = {
         var canvas = document.getElementById('canvas');
         return canvas;
     })()
-};
+});
 
 var WebGLCallDiagnostics = {
 	Enabled: /(?:\?|&)perf_gl=1(?:&|$)/.test(window.location.search),

@@ -228,6 +228,26 @@ Semua ini sudah ditangani GrowServer, dicatat di sini untuk debugging:
 
 **Status saat ini:** koneksi sampai ke GrowServer berhasil, dan teks login client diterima server. Login itu masih format lama (protocol 71: `requestedName|...`, `game_version|-4.46`, tanpa `ltoken`), sedangkan GrowServer hanya mendukung login modern (`ltoken`). Karena itu layar client berhenti di "Logging on...". Agar bisa masuk world, perlu handler login legacy plus penyesuaian format paket world/items untuk client versi ini.
 
+## 3c. Pengalihan trafik client ke server lokal
+
+Build client ini menyematkan host pihak ketiga di dalam mesinnya (`client.wasm`), sehingga tanpa penanganan browser client akan menyambung ke server publik tersebut. Semua trafik kini dialihkan ke asal halaman (Caddy GrowServer lokal) melalui dua lapis di `creativegrowtopia_web/WebLoaderData/`:
+
+- `GameInterstitial.js` — menimpa `Module.websocket` (lapisan SOCKFS Emscripten) agar setiap socket game diarahkan ke `wss://<asal-halaman>/`, serta menulis-ulang URL WebSocket/XHR yang masih menuju host tersemat (pola domain ada di konstanta `EMBEDDED_HOST` pada berkas itu) sebelum meninggalkan halaman.
+- `RTLoader.js` — menggabungkan objek `Module` yang sudah ada dengan `Object.assign` (bukan menimpanya), agar konfigurasi websocket dari `GameInterstitial.js` tidak hilang saat runtime dimuat.
+
+Discovery `/growtopia/server_data.php` menerima User-Agent browser karena client web (Emscripten) tidak dapat mengatur header tersebut; respons `server|`/`port|` lokal selalu dipakai. Tidak perlu menambahkan host tersemat ke file hosts.
+
+## 3d. Mengganti logo judul dalam game
+
+Tekstur judul dalam game (`growtopia/interface/large/game_title.rttex` dan `game_title_themed.rttex`) dibuat dari `creativegrowtopia_web/WebLoaderData/logo.png` menggunakan script konversi PNG → RTTEX (pembungkus RTPACK/zlib, RGBA 8-bit, baris tersimpan bottom-up, dimensi pangkat-dua):
+
+```bash
+node scripts/png-to-rttex.mjs creativegrowtopia_web/WebLoaderData/logo.png growtopia/interface/large/game_title.rttex --fit 1024x404
+node scripts/png-to-rttex.mjs creativegrowtopia_web/WebLoaderData/logo.png growtopia/interface/large/game_title_themed.rttex --fit 1024x404
+```
+
+Opsi `--fit WxH` menjaga aspek rasio dan memusatkan gambar di dalam area terpakai WxH. Tanpa `--fit`, tekstur memakai ukuran PNG apa adanya. Setelah mengganti tekstur, bangun ulang paket: `node ./scripts/build-data.mjs --force`.
+
 ## 4. Menjalankan Web secara terpisah
 
 **Windows** — klik dua kali:

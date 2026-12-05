@@ -69,6 +69,7 @@ export async function createHonoServer(): Promise<void> {
     const version = typeof body["version"] === "string" ? body["version"] : "";
     const platform = typeof body["platform"] === "string" ? body["platform"] : "";
 
+<<<<<<< Updated upstream
     const isGameClientUserAgent = userAgent.startsWith(HTTPS.USER_AGENT_PREFIX) || HTTPS.USER_AGENTS.includes(userAgent);
     // The CreativeGrowtopia web client runs in a browser, which cannot override
     // the User-Agent header (it sends e.g. protocol=42424242&platform=9 with a
@@ -77,9 +78,21 @@ export async function createHonoServer(): Promise<void> {
     const isWebClientUserAgent = userAgent.startsWith("Mozilla/");
     const isValidUserAgent = isGameClientUserAgent || isWebClientUserAgent;
     if (!isValidUserAgent || !protocol || !version || !platform) {
+=======
+    const isValidUserAgent = userAgent.startsWith(HTTPS.USER_AGENT_PREFIX) || HTTPS.USER_AGENTS.includes(userAgent);
+    if (!isValidUserAgent) {
+      // Desktop clients identify with an UbiServices SDK user agent. The web
+      // (Emscripten) client cannot set a custom User-Agent header because
+      // browsers forbid it, so discovery accepts any agent and only logs the
+      // mismatch.
+      logger.warn({ userAgent, protocol, version, platform }, "server data request without UbiServices user agent (web client?)");
+    }
+
+    if (!protocol || !version || !platform) {
+>>>>>>> Stashed changes
       logger.warn(
         { userAgent, protocol, version, platform },
-        "rejected server data request with unexpected user agent or body",
+        "rejected server data request with missing protocol/version/platform",
       );
       return c.text("forbidden", 403);
     }

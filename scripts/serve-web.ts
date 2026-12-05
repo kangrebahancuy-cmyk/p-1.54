@@ -109,7 +109,7 @@ const server = Bun.serve<BridgeSocketData, never>({
       return new Response("Bad request", { status: 400 });
     }
 
-    const relativePath = normalize(pathname.replace(/^[/\\]+/, ""));
+    const relativePath = normalize(pathname.replace(/^[\/\\]+/, ""));
     const filePath = resolve(ROOT, relativePath || "index.html");
     if (filePath !== ROOT && !filePath.startsWith(ROOT + sep)) {
       return new Response("Forbidden", { status: 403 });
@@ -161,7 +161,8 @@ const server = Bun.serve<BridgeSocketData, never>({
   },
 });
 
-console.log("CreativeGrowtopia Web Client is running");
+console.log("GrowServer Web Client is running");
+console.log("Web root: " + ROOT);
 console.log("URL: http://" + HOST + ":" + server.port);
 console.log("COOP: same-origin | COEP: require-corp");
 console.log("Game WebSocket -> " + BRIDGE_URL + " | GrowServer HTTP -> " + GROWSERVER_HOST + ":17900/17901/17902");

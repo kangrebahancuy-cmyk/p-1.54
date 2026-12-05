@@ -314,77 +314,7 @@ function checkFullscreenChange()
 initInterstitial();
 
 
-<<<<<<< Updated upstream
 // NOTE: the game WebSocket endpoint is configured in RTLoader.js
 // (Module.websocket.url, from LocalServer.js). Defining `var Module` here does
 // not work: RTLoader.js is loaded afterwards and replaces the whole Module
 // object, which is why the client kept connecting to the live CreativePS server.
-=======
-// Local server routing.
-//
-// This client build has a third-party game host embedded in its engine, so
-// every network request it makes must be pointed back at the page origin,
-// where the local GrowServer Caddy serves discovery (/growtopia/
-// server_data.php), login pages and the WebSocket<->UDP ENet bridge. Two
-// layers keep traffic local:
-//
-// 1. Module.websocket below: the Emscripten SOCKFS layer replaces the address
-//    of every in-game socket with the page origin.
-// 2. The constructor rewrites here: any WebSocket/XHR URL still aimed at the
-//    embedded host (workers or code paths that bypass SOCKFS) is redirected
-//    before it can leave the page.
-(function installLocalRouting()
-{
-	var PAGE_HOST = window.location.host;
-	var PAGE_ORIGIN = window.location.origin;
-	var LOCAL_WS_URL = "wss://" + PAGE_HOST + "/";
-	var EMBEDDED_HOST = /creativeps\.eu/i;
-
-	function toLocalHttpUrl(url)
-	{
-		try {
-			var parsed = new URL(url, PAGE_ORIGIN);
-			if (!EMBEDDED_HOST.test(parsed.hostname))
-				return url;
-			parsed.protocol = window.location.protocol === "https:" ? "https:" : "http:";
-			parsed.host = PAGE_HOST;
-			return parsed.toString();
-		} catch (error) {
-			return url;
-		}
-	}
-
-	// WebSocket: route sockets aimed at the embedded host to the page origin.
-	var NativeWebSocket = window.WebSocket;
-	function LocalWebSocket(url, protocols)
-	{
-		if (typeof url === "string" && EMBEDDED_HOST.test(url))
-			url = LOCAL_WS_URL;
-		return protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);
-	}
-	LocalWebSocket.prototype = NativeWebSocket.prototype;
-	["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach(function(name) {
-		LocalWebSocket[name] = NativeWebSocket[name];
-	});
-	window.WebSocket = LocalWebSocket;
-
-	// XHR: discovery/CDN fetches aimed at the embedded host keep their path but
-	// target the page origin.
-	var nativeOpen = XMLHttpRequest.prototype.open;
-	XMLHttpRequest.prototype.open = function(method, url)
-	{
-		var rest = Array.prototype.slice.call(arguments, 2);
-		return nativeOpen.apply(this, [method, toLocalHttpUrl(url)].concat(rest));
-	};
-})();
-
-var Module =
-{
-	// Emscripten SOCKFS override: every in-game ENet socket is dialed at the
-	// page origin (GrowServer Caddy), which routes WSS to the local
-	// WebSocket<->UDP bridge instead of the host embedded in this build.
-	websocket: {
-		url: "wss://" + window.location.host + "/"
-	}
-};
->>>>>>> Stashed changes

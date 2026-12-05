@@ -12,7 +12,7 @@ import { decodeTextPacket } from "../../utils/text-packet";
 import { TextColor } from "../../utils/text-color";
 import { LOGON_MODE, PACKET_TYPE } from "../../constants";
 import { GameUpdatePacket } from "../packets/game-packet";
-import { PlayerDB, SessionDB } from "../../database/services";
+import { AccountDB, PlayerDB, SessionDB } from "../../database/services";
 import { GameMessageMap } from "../network/game-message-handler";
 import { handleTankPacket } from "../network/tank-handler";
 import { decodeWebClientPayload } from "../network/web-client-payload";
@@ -136,6 +136,90 @@ export class GameServer extends EventEmitter {
   }
 
   /**
+   * Handles the initial login packet of the CreativeGrowtopia/ReGrowtopia
+   * web client and other legacy (protocol < 100) clients.
+   *
+   * These clients have no webview login: they connect with plain credentials
+   * (tankIDName + tankIDPass) or as a guest (requestedName only) and expect
+   * the answer on the SAME connection — SetHasGrowID followed by
+   * OnSuperMainStartAcceptLogonHrdxs47254722215a (SuperMain) — instead of the
+   * modern OnSendToServer redirect. Without this handler they wait on
+   * "Logging on..." forever.
+   */
+  private async handleLegacyLogin(player: Player, payload: string, text: TextParser): Promise<void> {
+    player.auth.parseRaw(payload);
+
+    const growId = player.auth.tankIDName.trim();
+    const password = player.auth.tankIDPass;
+    const protocol = text.getInt("protocol", 0, 71);
+
+    if (growId && password) {
+      // registered account: verify the credentials inline so enter_game
+      // renders a logged-in player
+      const accountWithPlayer = await AccountDB.getWithPlayer("credential", growId);
+      let record = accountWithPlayer?.player;
+      let storedPasswordHash = accountWithPlayer?.account.password;
+
+      // legacy player records may only exist in the players table
+      if (!record) {
+        const legacyPlayer = await PlayerDB.getByName(growId);
+        if (legacyPlayer && legacyPlayer.password) {
+          record = legacyPlayer;
+          storedPasswordHash = legacyPlayer.password;
+
+          await AccountDB.create({
+            player_id: legacyPlayer.id,
+            provider_id: "credential",
+            account_id: legacyPlayer.name,
+            password: legacyPlayer.password,
+          }).catch(() => {});
+        }
+      }
+
+      if (!record || !storedPasswordHash || !(await Bun.password.verify(password, storedPasswordHash))) {
+        logger.warn({ id: player.id, growId }, "legacy web client credential login rejected");
+        player.variants.sendOnConsoleMessage(new TextColor().crazyRed("Invalid GrowID or password.").str());
+        player.disconnectLater();
+        return;
+      }
+
+      player.tankIDName = record.name.toLowerCase();
+      player.displayName = record.display_name || record.name;
+      player.loadFromRecord(record);
+      // the client stores these and logs itself in with them next time
+      player.variants.sendSetHasGrowID(true, player.tankIDName, password);
+
+      player.removeStateStatus(PlayerStateFlags.LOGIN_REQUEST);
+      player.addStateStatus(PlayerStateFlags.ENTERING_GAME);
+      player.variants.sendSuperMain(protocol);
+      logger.info({ id: player.id, playerId: record.id, name: record.name }, "legacy web client logged in with growid credentials");
+      return;
+    }
+
+    // guest login: allocate a persistent guest player record so inventory,
+    // gems and clothes survive across sessions
+    const requestedBase = (text.get("requestedName") || growId || "Guest").replace(/[^A-Za-z0-9]/g, "").slice(0, 14) || "Guest";
+    let guestName = requestedBase;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (!(await PlayerDB.exists(guestName))) break;
+      guestName = `${requestedBase}${100 + Math.floor(Math.random() * 900)}`;
+    }
+
+    const record = await PlayerDB.create({ name: guestName, display_name: guestName });
+    player.tankIDName = guestName.toLowerCase();
+    player.displayName = guestName;
+    player.loadFromRecord(record);
+    // guests get the "Get GrowID" prompt instead of a stored credential
+    player.variants.sendSetHasGrowID(false, "", "");
+    player.variants.sendOnConsoleMessage(`\`2Logged in as \`#guest\`2 (\`w${guestName}\`2). Register a GrowID on the website to keep your progress!\`\`);
+
+    player.removeStateStatus(PlayerStateFlags.LOGIN_REQUEST);
+    player.addStateStatus(PlayerStateFlags.ENTERING_GAME);
+    player.variants.sendSuperMain(protocol);
+    logger.info({ id: player.id, playerId: record.id, name: guestName }, "legacy web client logged in as guest");
+  }
+
+  /**
    * Decodes one incoming packet and dispatches it to the text or tank handlers.
    */
   private async handlePacket(player: Player, data: Uint8Array): Promise<void> {
@@ -155,6 +239,22 @@ export class GameServer extends EventEmitter {
           const payload = decodeTextPacket(data);
           const text = new TextParser(payload);
           logger.debug({ netID: player.netID, action: text.get("action") || undefined, keys: text.getEntries().map(([key]) => key) }, "text packet received");
+
+          // Initial login packet of the CreativeGrowtopia/ReGrowtopia web
+          // client and other legacy (protocol < 100) clients: plain
+          // credentials or a guest requestedName inside the packet, no
+          // ltoken session and no modern token field. None of the branches
+          // below answer it, so the client would wait on "Logging on..."
+          // forever (README section 3b).
+          if (
+            !text.contains("action") &&
+            !text.contains("ltoken") &&
+            !text.contains("token") &&
+            (text.contains("tankIDName") || text.contains("requestedName") || text.contains("protocol"))
+          ) {
+            await this.handleLegacyLogin(player, payload, text);
+            return;
+          }
 
           if (text.contains("action")) {
             const action = text.get("action");

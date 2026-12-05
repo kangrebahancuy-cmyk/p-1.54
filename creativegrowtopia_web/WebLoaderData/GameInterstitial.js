@@ -188,13 +188,13 @@ function enterFullscreenMode()
 function dismissInterstitial()
 {
 	if (!isInLandscapeMode()) {
-		showError("You need to rotate your device to landscape mode to play Creative Growtopia.");
+		showError("You need to rotate your device to landscape mode to play Growtopia.");
 		return;
 	}
 	
 	if (evenSupportsFullscreen()) {
 		document.documentElement.requestFullscreen().catch(err => {
-			showError("You need to accept entering full-screen mode to play Creative Growtopia.");
+			showError("You need to accept entering full-screen mode to play Growtopia.");
 		})
 		.then(() => {
 			launchGame();
@@ -244,7 +244,7 @@ function launchGame()
 
 	// This bootstraps the actual game and will let us through.
 	var script = document.createElement('script');
-	script.src = 'WebLoaderData/RTLoader.js';
+	script.src = 'WebLoaderData/RTLoader.js?v=4';
 	script.onerror = function() {
 		GameStartup.Fail('Could not download ' + script.src);
 	};
@@ -314,14 +314,7 @@ function checkFullscreenChange()
 initInterstitial();
 
 
-var Module =
-{
-	// The CreativePS build hardcodes its ENet WebSocket relay to
-	// ws.creativeps.eu / play.creativeps.eu. Force every game WebSocket to the
-	// page origin instead (GrowServer Caddy), which routes WSS to the local
-	// WebSocket<->UDP bridge on 127.0.0.1:17012. This makes the browser client
-	// talk to the local GrowServer instead of the live CreativePS server.
-	websocket: {
-		url: "wss://" + window.location.host + "/"
-	}
-};
+// NOTE: the game WebSocket endpoint is configured in RTLoader.js
+// (Module.websocket.url, from LocalServer.js). Defining `var Module` here does
+// not work: RTLoader.js is loaded afterwards and replaces the whole Module
+// object, which is why the client kept connecting to the live CreativePS server.

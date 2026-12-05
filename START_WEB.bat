@@ -21,6 +21,24 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem client.wasm dibangun untuk server CreativePS (ws.creativeps.eu). Pastikan
+rem semua endpoint CreativePS sudah diganti ke localhost sebelum client dibuka.
+echo [CHECK] Memeriksa client.wasm (tidak boleh mengarah ke CreativePS)...
+set "JS_RUNTIME="
+where bun >nul 2>nul && set "JS_RUNTIME=bun"
+if not defined JS_RUNTIME where node >nul 2>nul && set "JS_RUNTIME=node"
+if not defined JS_RUNTIME (
+  echo [ERROR] Bun/Node tidak ditemukan untuk memeriksa client.wasm.
+  pause
+  exit /b 1
+)
+%JS_RUNTIME% scripts\patch-client-local.mjs
+if errorlevel 1 (
+  echo [ERROR] Gagal mem-patch client.wasm ke server lokal.
+  pause
+  exit /b 1
+)
+
 echo [CHECK] Memeriksa DNS lokal...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$names=@('growtopia1.com','www.growtopia1.com','growtopia2.com','www.growtopia2.com','login.growserver.test','cdn.growserver.test'); $bad=@(); foreach($name in $names){ try { $addresses=[System.Net.Dns]::GetHostAddresses($name); $found=$false; foreach($address in $addresses){ if($address.IPAddressToString -eq '127.0.0.1'){ $found=$true } }; if(-not $found){ $bad += ($name + ' -> ' + (($addresses | ForEach-Object { $_.IPAddressToString }) -join ',')) } } catch { $bad += ($name + ' -> TIDAK TERDETEKSI') } }; if($bad.Count -gt 0){ foreach($item in $bad){ Write-Host ('[ERROR] ' + $item) }; exit 1 } else { Write-Host '[OK] Semua domain mengarah ke 127.0.0.1' }"
 if errorlevel 1 (

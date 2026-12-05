@@ -31,6 +31,26 @@ export function isRelayHandshake(data: Uint8Array): boolean {
   );
 }
 
+/**
+ * CreativeGrowtopia's ENet build sends its own 10 byte routing header as the
+ * very first datagram of a session: `BF D4 12 8C CD 67 AF 69 <u16>`. It was
+ * meant for CreativePS's WebSocket -> UDP proxy and is not ENet traffic, so the
+ * bridge swallows it instead of forwarding it to the game server.
+ */
+export function isCreativeRoutingHeader(data: Uint8Array): boolean {
+  return (
+    data.length === 10 &&
+    data[0] === 0xbf &&
+    data[1] === 0xd4 &&
+    data[2] === 0x12 &&
+    data[3] === 0x8c &&
+    data[4] === 0xcd &&
+    data[5] === 0x67 &&
+    data[6] === 0xaf &&
+    data[7] === 0x69
+  );
+}
+
 /** Builds the `FF FF FF FF "port" <port BE16>` relay message. */
 export function buildRelayHandshake(port: number): Uint8Array {
   const packet = new Uint8Array(10);
@@ -40,7 +60,8 @@ export function buildRelayHandshake(port: number): Uint8Array {
   return packet;
 }
 
-let bridgeServer: ReturnType<typeof Bun.serve> | null = null;const sessions = new Set<BridgeSession>();
+let bridgeServer: ReturnType<typeof Bun.serve> | null = null;
+const sessions = new Set<BridgeSession>();
 const sessionRefs = new WeakMap<ServerWebSocket, BridgeSession>();
 
 interface BridgeSession {
@@ -108,7 +129,7 @@ export function startWebsocketBridge(): { port: number; advertisePort: number } 
 
   const gamePorts = serverConfig?.game.server_ports ?? [17091];
   const gameHost = web.gameHost ?? "127.0.0.1";
-  const gamePort = web.gamePort ?? gamePorts[0] ?? 17091;
+  const gamePort = web.gamePort ?? gamePorts[0] ?? 17091; // defaults to the 2053 web listener
   const advertisePort = web.advertisePort ?? gamePorts[0] ?? 17091;
 
   const server = Bun.serve({
@@ -195,6 +216,11 @@ export function startWebsocketBridge(): { port: number; advertisePort: number } 
           // (server|host):(port|) exactly like desktop clients do.
           ws.send(buildRelayHandshake(advertisePort));
           logger.debug({ clientSport, advertisePort }, "bridge relay handshake completed");
+          return;
+        }
+
+        if (isCreativeRoutingHeader(data)) {
+          logger.debug({ head: Buffer.from(data).toString("hex") }, "bridge dropped CreativeGrowtopia routing header");
           return;
         }
 

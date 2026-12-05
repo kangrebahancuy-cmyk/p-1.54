@@ -3,7 +3,7 @@
 # Set PUBLIC_DOMAIN to the DNS name pointing to this machine.
 # Caddy automatically obtains and renews a trusted HTTPS certificate.
 
-{$PUBLIC_DOMAIN:localhost}, https://ws.creativeps.eu, https://play.creativeps.eu {
+{$PUBLIC_DOMAIN:localhost} {
     encode zstd gzip
 
     # Required by the WebAssembly build (SharedArrayBuffer / shared memory).
@@ -15,6 +15,13 @@
 
     # Growtopia client discovery endpoint (server address + ENet port).
     handle /growtopia/server_data.php {
+        reverse_proxy 127.0.0.1:17900
+    }
+
+    # Server discovery file of the CreativeGrowtopia web client. The binary asks
+    # https://growalonegame.com/reEhtkssvWbhygankja.txt (CreativePS); LocalServer.js
+    # rewrites it to this origin so GrowServer answers with the local address.
+    handle /reEhtkssvWbhygankja.txt {
         reverse_proxy 127.0.0.1:17900
     }
 
@@ -49,8 +56,10 @@
         reverse_proxy 127.0.0.1:17012
     }
 
-    # Static browser client.
+    # Static browser client. no-cache makes browsers revalidate client.wasm /
+    # loader scripts so an updated (locally patched) build is always picked up.
     handle {
+        header Cache-Control "no-cache"
         root * ../creativegrowtopia_web
         try_files {path} /index.html
         file_server

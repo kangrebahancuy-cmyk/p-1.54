@@ -170,14 +170,14 @@
 
   <body>
 		<div id="loader" class="loaderStyle">
-			<img class="logo" src="/WebLoaderData/logo.png" alt="Creative Growtopia">
+			<img class="logo" src="/WebLoaderData/game_title.png" alt="Growtopia">
 			<div class="spinner"></div>
 			<div class="loadingtext">Setting up...</div>
 			
 			<div class="progress"><div class="full"></div></div>
 		</div>
 		<div id="interstitial" class="loaderStyle">
-			<img class="logo" src="/WebLoaderData/logo.png" alt="Creative Growtopia">
+			<img class="logo" src="/WebLoaderData/game_title.png" alt="Growtopia">
 			<br/>
 			<div class="loadingtext" id="errortext"></div>
 			<br/>
@@ -201,6 +201,9 @@
 		<div id="hideAll"></div>
 
 	<!-- <script src="WebLoaderData/RTLoader.js"> </script> -->
-	<script src="WebLoaderData/GameInterstitial.js?v=3"> </script>
+	<!-- LocalServer.js must load first: it keeps the client on the local GrowServer
+	     (redirects the hardcoded CreativePS endpoints to this page origin). -->
+	<script src="WebLoaderData/LocalServer.js?v=5"> </script>
+	<script src="WebLoaderData/GameInterstitial.js?v=4"> </script>
  
 </html>

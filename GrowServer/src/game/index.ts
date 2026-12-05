@@ -1,4 +1,4 @@
-import { serverConfig } from "../configs/server-config";
+import { serverConfig, getWebBridgeConfig } from "../configs/server-config";
 import { logger } from "../utils/logger";
 import { initItems } from "./item/item-info";
 import { loadItemsWiki } from "./item/item-wiki";
@@ -15,13 +15,23 @@ export async function startGameServer(): Promise<void> {
     serverManager.addServer(port);
   }
 
+  // The browser client's ENet framing only works against a host bound to
+  // UDP 2053 (see WEB_CLIENT_ENET_PORT), so give the WebSocket bridge its own
+  // listener unless it already exists or points to another machine.
+  const web = getWebBridgeConfig();
+  const bridgeIsLocal = !web.gameHost || web.gameHost === "127.0.0.1" || web.gameHost === "localhost";
+  if (web.enabled && bridgeIsLocal && web.gamePort && !ports.includes(web.gamePort)) {
+    // The web client opens 3 ENet channels and stays silent if we only grant 2.
+    serverManager.addServer(web.gamePort, `web-${web.gamePort}`, 1024, 3);
+  }
+
   await initItems();
   await loadItemsWiki();
   loadStoreCatalog();
   registerGameConsoleCommands();
   startAutosave();
   startServerTicks();
-  logger.info({ totalServers: ports.length }, "all game servers initialized");
+  logger.info({ totalServers: serverManager.getAllServers().length }, "all game servers initialized");
 }
 
 /** Interval between periodic saves of online players and changed worlds. */

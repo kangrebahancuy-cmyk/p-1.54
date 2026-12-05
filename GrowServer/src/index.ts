@@ -6,10 +6,11 @@ import { createLoginServer } from "./services/login-server";
 import { createCdnServer } from "./services/cdn-server";
 import { startWebsocketBridge, stopWebsocketBridge } from "./services/websocket-bridge";
 import { logger } from "./utils/logger";
-import { loadServerConfig } from "./configs/server-config";
+import { loadServerConfig, getWebBridgeConfig } from "./configs/server-config";
 import { runMigrations } from "./database";
 import { ensureTlsCertificate } from "./utils/tls";
-import { HTTPS } from "./constants";
+import { HTTPS, LOGIN, CDN } from "./constants";
+import { assertPortsAvailable, type RequiredPort } from "./utils/port-check";
 import { resolveCaddy, ensureCaddyfile, spawnCaddy, stopCaddy, stopExistingCaddy } from "./utils/caddy";
 import { db } from "./database/db";
 import { runSetup, isInitialSetupNeeded } from "./scripts/setup";
@@ -94,6 +95,19 @@ async function startServer(): Promise<void> {
     // Initialize WASM and ensure config is loaded
     await init();
     await loadServerConfig();
+
+    // Fail early with a clear reason (who holds the port / Windows reserved
+    // range) instead of Bun's generic "Is port 17900 in use?".
+    const requiredPorts: RequiredPort[] = [
+      { name: "HTTPS server_data.php", host: HTTPS.HOST, port: HTTPS.PORT },
+      { name: "login server", host: LOGIN.HOST, port: LOGIN.PORT },
+      { name: "CDN server", host: CDN.HOST, port: CDN.PORT },
+    ];
+    const web = getWebBridgeConfig();
+    if (web.enabled) {
+      requiredPorts.push({ name: "WebSocket bridge", host: web.listenHost, port: web.listenPort });
+    }
+    await assertPortsAvailable(requiredPorts);
 
     // Loads servers
     await createHonoServer();

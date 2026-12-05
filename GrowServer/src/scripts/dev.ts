@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "child_process";
+import { execSync, spawn, type ChildProcess } from "child_process";
 import { ensureTlsCertificate } from "../utils/tls";
 import { HTTPS } from "../constants";
 import { ensureCaddyfile, resolveCaddy, stopExistingCaddy } from "../utils/caddy";
@@ -6,6 +6,24 @@ import { logger } from "../utils/logger";
 
 let appProcess: ChildProcess | null = null;
 let isShuttingDown = false;
+
+/**
+ * Stops the watched game server. On Windows a plain kill() only terminates the
+ * direct child, which can leave the real bun.exe server running in the
+ * background holding ports 17900/17901/17902/17012 (next start then fails with
+ * "Is port 17900 in use?"), so the whole process tree is terminated.
+ */
+function killProcessTree(child: ChildProcess): void {
+  if (process.platform === "win32" && child.pid) {
+    try {
+      execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: "ignore", windowsHide: true });
+      return;
+    } catch {
+      // already exited; fall through to kill()
+    }
+  }
+  child.kill("SIGTERM");
+}
 
 /**
  * Cleanly stops both the game server and background Caddy daemon.
@@ -17,7 +35,7 @@ async function cleanup(): Promise<void> {
   logger.info("stopping development server and background caddy...");
 
   if (appProcess && !appProcess.killed) {
-    appProcess.kill("SIGTERM");
+    killProcessTree(appProcess);
     appProcess = null;
   }
 
@@ -56,6 +74,7 @@ async function startDev(): Promise<void> {
   process.on("SIGINT", () => cleanup());
   process.on("SIGTERM", () => cleanup());
   process.on("exit", () => {
+    if (appProcess && !appProcess.killed) killProcessTree(appProcess);
     stopExistingCaddy();
   });
 

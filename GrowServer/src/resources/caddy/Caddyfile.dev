@@ -1,13 +1,9 @@
 # Local development: run from the GrowServer directory.
 # All game, login, and CDN hostnames resolve to this local Caddy instance.
-<<<<<<< Updated upstream
 # server.localhost is the game host patched into client.wasm
 # (scripts/patch-client-local.mjs); *.localhost always resolves to 127.0.0.1,
 # so it needs no hosts-file entry. No CreativePS hostname is served here.
 https://localhost, https://server.localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test {
-=======
-https://localhost, https://growtopia1.com, https://www.growtopia1.com, https://growtopia2.com, https://www.growtopia2.com, https://login.growserver.test, https://cdn.growserver.test {
->>>>>>> Stashed changes
     tls internal
     encode zstd gzip
 

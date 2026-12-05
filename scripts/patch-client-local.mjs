@@ -21,7 +21,9 @@
  * CreativePS. This script is idempotent; run it again after replacing client.wasm.
  *
  * Usage (from the repository root, works with node or bun):
- *   node scripts/patch-client-local.mjs            # patch in place
+ *   node scripts/patch-client-local.mjs            # patch creativegrowtopia_web/client.wasm
+ *   GROWSERVER_CLIENT_DIR=growserver_web node scripts/patch-client-local.mjs
+ *                                                  # patch growserver_web/client.wasm
  *   node scripts/patch-client-local.mjs --check    # exit 1 if CreativePS strings remain
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -29,7 +31,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const WASM = join(ROOT, "creativegrowtopia_web", "client.wasm");
+// GROWSERVER_CLIENT_DIR selects the client folder to patch; the default is the
+// CreativeGrowtopia client (also used by START_WEB.sh / START_WEB.bat).
+const CLIENT_DIR = resolve(process.env.GROWSERVER_CLIENT_DIR || join(ROOT, "creativegrowtopia_web"));
+const WASM = join(CLIENT_DIR, "client.wasm");
 
 /** Longest/most specific first. Every pair MUST have the same byte length. */
 const REPLACEMENTS = [
@@ -66,11 +71,11 @@ function countLeftovers(buffer) {
 if (checkOnly) {
   const left = countLeftovers(data);
   if (left > 0) {
-    console.error(`[ERROR] client.wasm masih berisi ${left} referensi CreativePS.`);
+    console.error(`[ERROR] client.wasm masih berisi ${left} referensi CreativePS (${WASM}).`);
     console.error("        Jalankan: node scripts/patch-client-local.mjs");
     process.exit(1);
   }
-  console.log("[OK] client.wasm tidak berisi referensi CreativePS.");
+  console.log("[OK] client.wasm tidak berisi referensi CreativePS (" + WASM + ").");
   process.exit(0);
 }
 
@@ -92,9 +97,9 @@ for (const [from, to] of REPLACEMENTS) {
 const left = countLeftovers(data);
 if (total > 0) {
   writeFileSync(WASM, data);
-  console.log(`[OK] client.wasm dipatch (${total} penggantian).`);
+  console.log(`[OK] client.wasm dipatch (${total} penggantian, ${WASM}).`);
 } else {
-  console.log("[OK] client.wasm sudah bersih, tidak ada yang diubah.");
+  console.log("[OK] client.wasm sudah bersih, tidak ada yang diubah (" + WASM + ").");
 }
 
 if (left > 0) {
